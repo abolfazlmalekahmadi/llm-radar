@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Radar — ایستگاه فرماندهی</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%9B%B0%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;500;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#04060c; --panel:#0a0f1b; --panel2:#0c1424; --border:#152039; --border2:#1d2b4a;
+  --txt:#dbe5f3; --muted:#6b7a93; --cyan:#22d3ee; --violet:#a855f7; --amber:#f59e0b;
+  --red:#ef4444; --green:#34d399; --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--txt);font:14px/1.7 Vazirmatn,system-ui,sans-serif;overflow:hidden}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:radial-gradient(60% 50% at 50% 40%,rgba(34,211,238,.06),transparent 70%),
+             radial-gradient(50% 40% at 85% 90%,rgba(168,85,247,.05),transparent 70%)}
+a{color:#8ad7ff;text-decoration:none}
+#frame{position:relative;z-index:1;height:100%;display:flex;flex-direction:column;border:0 solid transparent;transition:border-color .2s}
+#frame.alarm{border:3px solid var(--red);animation:pulse 1.1s infinite}
+@keyframes pulse{0%,100%{box-shadow:inset 0 0 0 0 rgba(239,68,68,.0)}50%{box-shadow:inset 0 0 90px 0 rgba(239,68,68,.28)}}
+
+/* header */
+.hdr{display:flex;align-items:center;gap:16px;padding:10px 18px;border-bottom:1px solid var(--border);
+  background:linear-gradient(180deg,rgba(12,20,36,.9),rgba(8,13,24,.6))}
+.brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:17px;white-space:nowrap}
+.brand .dot{width:9px;height:9px;border-radius:50%;background:var(--cyan);box-shadow:0 0 12px var(--cyan)}
+.kpis{display:flex;gap:14px;margin-inline-start:8px}
+.kpi{display:flex;flex-direction:column;line-height:1.15}
+.kpi b{font:700 16px var(--mono);color:var(--cyan)}
+.kpi span{font-size:10px;color:var(--muted)}
+.spacer{flex:1}
+.search{background:var(--panel);border:1px solid var(--border);border-radius:9px;color:var(--txt);
+  padding:7px 12px;min-width:190px;font:13px Vazirmatn}
+.search:focus{outline:none;border-color:var(--cyan)}
+.btn{background:var(--panel);border:1px solid var(--border2);color:var(--txt);border-radius:9px;padding:7px 12px;
+  cursor:pointer;font:13px Vazirmatn;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--cyan);color:#fff}
+.btn.on{border-color:var(--green);color:var(--green)}
+.live{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
+.live .d{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.live.ok .d{background:var(--green);box-shadow:0 0 10px var(--green)}
+.live.bad .d{background:var(--red);box-shadow:0 0 10px var(--red)}
+.clock{font:700 14px var(--mono);color:var(--muted)}
+
+/* layout */
+main{flex:1;display:grid;grid-template-columns:1fr 380px;min-height:0}
+.stage{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column}
+.tabs{display:flex;gap:6px;padding:10px 14px 0}
+.tab{padding:7px 14px;border:1px solid var(--border);border-bottom:none;border-radius:10px 10px 0 0;
+  background:transparent;color:var(--muted);cursor:pointer;font:13px Vazirmatn}
+.tab.active{background:var(--panel);color:var(--cyan);border-color:var(--border2)}
+.canvas-wrap{flex:1;position:relative;min-height:0}
+canvas{width:100%;height:100%;display:block}
+.hidden{display:none!important}
+
+/* feed */
+.feed{border-inline-start:1px solid var(--border);background:linear-gradient(180deg,rgba(10,15,27,.7),rgba(6,10,18,.7));
+  display:flex;flex-direction:column;min-height:0}
+.feed-head{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;
+  font-weight:700}
+.ff{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:7px;padding:3px 9px;
+  font:12px Vazirmatn;cursor:pointer}
+.ff.on{border-color:var(--cyan);color:var(--cyan)}
+.feed-list{overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+.ev{border:1px solid var(--border);border-inline-start-width:4px;border-radius:10px;padding:9px 11px;background:var(--panel);
+  animation:slide .35s ease}
+@keyframes slide{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.ev.CRITICAL{border-inline-start-color:var(--red);background:linear-gradient(90deg,rgba(239,68,68,.14),var(--panel) 60%)}
+.ev.MAJOR{border-inline-start-color:var(--amber);background:linear-gradient(90deg,rgba(245,158,11,.10),var(--panel) 60%)}
+.ev.NORMAL{border-inline-start-color:#33415c;opacity:.82}
+.ev .t{font-weight:700;display:flex;gap:7px;align-items:flex-start}
+.ev.CRITICAL .t,.ev.MAJOR .t{font-weight:900;font-size:15px}
+.ev .t .fl{color:var(--amber)}
+.ev .s{color:var(--muted);font-size:12px;margin-top:3px}
+.ev .m{color:var(--muted);font-size:11px;margin-top:5px;font-family:var(--mono)}
+.tag{font-size:10px;padding:1px 7px;border-radius:20px;border:1px solid var(--border2);color:var(--muted)}
+.tag.CRITICAL{color:var(--red);border-color:rgba(239,68,68,.5)}
+.tag.MAJOR{color:var(--amber);border-color:rgba(245,158,11,.5)}
+.empty{color:var(--muted);text-align:center;padding:26px;font-size:13px}
+
+/* ticker */
+.ticker{border-top:1px solid var(--border);background:#060a14;height:38px;overflow:hidden;position:relative}
+.ticker::before{content:"قیمت";position:absolute;inset-inline-start:0;top:0;bottom:0;display:flex;align-items:center;
+  padding:0 14px;background:linear-gradient(90deg,#060a14,#060a14 70%,transparent);z-index:2;font-weight:700;
+  color:var(--cyan);font-size:12px}
+.track{display:flex;gap:26px;white-space:nowrap;height:100%;align-items:center;padding-inline-start:70px;
+  animation:marq 60s linear infinite}
+.track:hover{animation-play-state:paused}
+@keyframes marq{from{transform:translateX(0)}to{transform:translateX(100%)}}
+.pk{display:inline-flex;gap:8px;align-items:center;font-size:12px}
+.pk b{font-family:var(--mono)}
+.up{color:var(--green)} .down{color:var(--red)}
+
+/* table / panels */
+.panel{flex:1;overflow:auto;padding:14px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--border);white-space:nowrap}
+th{position:sticky;top:0;background:var(--panel2);color:var(--muted);cursor:pointer;font-weight:500;z-index:1}
+tbody tr:hover{background:rgba(34,211,238,.05);cursor:pointer}
+td.num{font-family:var(--mono)}
+.chip{font-size:10px;border:1px solid var(--border2);border-radius:20px;padding:1px 7px;margin-inline-start:4px;color:var(--muted)}
+.chip.free{color:var(--green);border-color:rgba(52,211,153,.4)}
+.chip.ow{color:var(--violet);border-color:rgba(168,85,247,.4)}
+.chip.new{color:var(--amber);border-color:rgba(245,158,11,.5)}
+.srcgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.src{border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--panel)}
+.src .h{display:flex;align-items:center;gap:7px;font-weight:700}
+.src .h i{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+.src.bad .h i{background:var(--red);box-shadow:0 0 8px var(--red)}
+.src.bad{border-color:rgba(239,68,68,.4)}
+.src small{color:var(--muted);font-family:var(--mono);font-size:11px}
+.news{display:flex;flex-direction:column;gap:8px}
+.nw{border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--panel)}
+.nw .t{font-weight:700} .nw .s{color:var(--muted);font-size:12px;margin-top:3px}
+.nw .m{font-size:11px;color:var(--muted);margin-top:5px;font-family:var(--mono)}
+
+/* tooltip + drawer + overlay */
+.tip{position:absolute;pointer-events:none;background:rgba(8,13,24,.96);border:1px solid var(--cyan);
+  border-radius:9px;padding:8px 10px;font-size:12px;max-width:250px;box-shadow:0 8px 30px rgba(0,0,0,.6);z-index:5}
+.tip b{font-family:var(--mono)}
+.drawer{position:absolute;inset-block:0;inset-inline-end:0;width:min(520px,92%);background:rgba(7,11,20,.98);
+  border-inline-start:1px solid var(--border2);overflow:auto;padding:18px;z-index:6;box-shadow:-30px 0 60px rgba(0,0,0,.6)}
+.drawer h2{margin:.2em 0}
+.drawer .close{position:absolute;inset-inline-start:14px;top:14px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.box{border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--panel)}
+.box span{color:var(--muted);font-size:11px} .box b{font-family:var(--mono);font-size:16px;display:block}
+.overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
+  background:rgba(3,5,10,.72);backdrop-filter:blur(3px)}
+.alert{border:1px solid var(--red);background:linear-gradient(180deg,#140607,#0a0610);border-radius:16px;
+  padding:26px 30px;max-width:560px;text-align:center;animation:pop .35s ease;box-shadow:0 0 80px rgba(239,68,68,.5)}
+@keyframes pop{from{transform:scale(.9);opacity:0}to{transform:scale(1);opacity:1}}
+.alert h2{margin:.1em 0;font-size:24px}
+.alert .nm{font-size:30px;font-weight:900;color:#fff;letter-spacing:.5px;
+  text-shadow:0 0 18px rgba(239,68,68,.9)}
+.alert .glitch{animation:gl 1.6s infinite}
+@keyframes gl{0%,92%,100%{text-shadow:0 0 18px rgba(239,68,68,.9)}93%{text-shadow:-3px 0 var(--cyan),3px 0 var(--red)}
+  96%{text-shadow:3px 0 var(--violet),-3px 0 var(--red)}}
+.skel{height:62px;border-radius:10px;background:linear-gradient(90deg,#0c1424,#16203a,#0c1424);background-size:200% 100%;
+  animation:sh 1.2s infinite}
+@keyframes sh{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (max-width:900px){main{grid-template-columns:1fr;grid-template-rows:1fr auto}.feed{max-height:40vh}}
+@media (prefers-reduced-motion:reduce){.track{animation:none}#frame.alarm{animation:none}.ev{animation:none}.alert{animation:none}}
+</style>
+</head>
+<body>
+<div id="frame">
+  <header class="hdr">
+    <div class="brand"><span class="dot"></span> LLM&nbsp;Radar</div>
+    <div class="kpis">
+      <div class="kpi"><b id="k-models">–</b><span>model</span></div>
+      <div class="kpi"><b id="k-events">–</b><span>event</span></div>
+      <div class="kpi"><b id="k-src">–</b><span>source</span></div>
+    </div>
+    <div class="spacer"></div>
+    <input id="q" class="search" placeholder="جستجوی مدل…">
+    <button id="sound" class="btn">🔇 صدا</button>
+    <div class="live" id="live"><span class="d"></span><span id="live-txt">اتصال…</span></div>
+    <div class="clock" id="clock">--:--:--</div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="tabs">
+        <button class="tab active" data-v="radar">رادار</button>
+        <button class="tab" data-v="galaxy">کهکشان</button>
+        <button class="tab" data-v="tracker">جدول مدل‌ها</button>
+        <button class="tab" data-v="news">اخبار</button>
+        <button class="tab" data-v="sources">سلامت منابع</button>
+      </div>
+      <div class="canvas-wrap" id="cwrap"><canvas id="cv"></canvas><div id="tip" class="tip hidden"></div></div>
+      <div class="panel hidden" id="tracker"></div>
+      <div class="panel hidden" id="news"></div>
+      <div class="panel hidden" id="sources"></div>
+    </section>
+
+    <aside class="feed">
+      <div class="feed-head">🛰️ فید زندهٔ رویدادها
+        <span style="flex:1"></span>
+        <button class="ff on" data-f="impt">مهم</button>
+        <button class="ff" data-f="all">همه</button>
+        <span class="live" id="live2"><span class="d"></span></span>
+      </div>
+      <div class="feed-list" id="feed"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+    </aside>
+  </main>
+
+  <footer class="ticker"><div class="track" id="tick"><span class="pk">در حال بارگذاری…</span></div></footer>
+</div>
+
+<div class="overlay hidden" id="ov">
+  <div class="alert">
+    <div style="font-size:13px;color:var(--amber);letter-spacing:2px">◤ NEW MODEL DETECTED ◢</div>
+    <h2>🚨 مدل جدید شناسایی شد</h2>
+    <div class="nm glitch" id="ov-name">—</div>
+    <div id="ov-meta" style="color:var(--muted);margin:10px 0"></div>
+    <button class="btn" id="ack" style="border-color:var(--red);color:#fff">Acknowledge — تأیید</button>
+  </div>
+</div>
+
+<script>
+const $=s=>document.querySelector(s), cv=$('#cv'), ctx=cv.getContext('2d');
+const TAU=Math.PI*2;
+const S={models:[],providers:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[],view:'radar',sound:false,hover:null,blips:[],feedFilter:'impt'};
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const fmt=n=>n==null?'–':(n>=1000?n.toLocaleString('en-US'):n);
+const money=n=>n==null?'–':'$'+(n<0.01?n.toPrecision(2):+n.toFixed(4));
+const ago=iso=>{if(!iso)return'';const d=(Date.now()-new Date(iso))/1000;
+  if(d<60)return'الان';if(d<3600)return Math.floor(d/60)+' دقیقه پیش';if(d<86400)return Math.floor(d/3600)+' ساعت پیش';
+  return Math.floor(d/86400)+' روز پیش';};
+const esc=s=>(s||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+async function j(u){try{const r=await fetch(u);if(!r.ok)throw 0;return await r.json();}catch(e){return null;}}
+
+/* ---------- data ---------- */
+async function loadAll(){
+  const [ov,rad,evI,evA,tk,src,nw]=await Promise.all([
+    j('/api/v1/overview'),j('/api/v1/radar'),j('/api/v1/events?limit=80&important=true'),
+    j('/api/v1/events?limit=80'),j('/api/v1/ticker'),j('/api/v1/sources'),j('/api/v1/news?limit=40')]);
+  if(ov&&ov.stats){$('#k-models').textContent=fmt(ov.stats.active_models);$('#k-events').textContent=fmt(ov.stats.events);
+    $('#k-src').textContent=fmt(ov.stats.sources);}
+  if(rad){S.models=rad.items||[];S.providers=rad.providers||[];groupProviders();}
+  if(evI)S.eventsImpt=evI.items||[];
+  if(evA)S.eventsAll=evA.items||[];
+  if(evI||evA)renderFeed();
+  if(tk){S.ticker=tk.items||[];renderTicker();}
+  if(src){S.sources=src.items||[];renderSources();}
+  if(nw){S.news=nw.items||[];renderNews();}
+}
+function groupProviders(){
+  const byProv={};S.models.forEach(m=>{(byProv[m.provider]=byProv[m.provider]||[]).push(m);});
+  const ts=S.models.map(m=>m.created?Date.parse(m.created):0).filter(Boolean);
+  const min=Math.min(...ts),max=Math.max(...ts);
+  Object.values(byProv).forEach(list=>list.sort((a,b)=>(b.created||'').localeCompare(a.created||'')));
+  S.byProv=byProv;S.minTs=min;S.maxTs=max;
+}
+
+/* ---------- radar ---------- */
+function sizeCanvas(){const r=$('#cwrap').getBoundingClientRect(),dpr=devicePixelRatio||1;
+  cv.width=r.width*dpr;cv.height=r.height*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);cv._w=r.width;cv._h=r.height;}
+function drawRadar(t){
+  const w=cv._w,h=cv._h,cx=w/2,cy=h/2,R=Math.min(w,h)/2-58;if(R<40)return;
+  ctx.clearRect(0,0,w,h);
+  const g=ctx.createRadialGradient(cx,cy,10,cx,cy,R+40);
+  g.addColorStop(0,'rgba(34,211,238,.05)');g.addColorStop(1,'rgba(34,211,238,0)');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,R+40,0,TAU);ctx.fill();
+  // rings
+  ctx.strokeStyle='rgba(34,211,238,.16)';ctx.lineWidth=1;ctx.font='10px '+getComputedStyle(document.body).fontFamily;
+  for(let i=1;i<=4;i++){ctx.beginPath();ctx.arc(cx,cy,R*i/4,0,TAU);ctx.stroke();
+    ctx.fillStyle='rgba(107,122,147,.7)';ctx.fillText(i===4?'قدیمی‌تر':'نزدیک‌ترها',cx+3,cy-R*i/4-3);}
+  // sectors
+  const provs=S.providers,N=provs.length||1,sw=TAU/N;
+  ctx.strokeStyle='rgba(29,43,74,.9)';
+  for(let i=0;i<N;i++){const a=i*sw-Math.PI/2;ctx.beginPath();ctx.moveTo(cx,cy);
+    ctx.lineTo(cx+Math.cos(a)*R,cy+Math.sin(a)*R);ctx.stroke();
+    ctx.fillStyle='rgba(138,215,255,.75)';ctx.font='11px Vazirmatn';
+    const la=i*sw-Math.PI/2+sw/2,lx=cx+Math.cos(la)*(R+22),ly=cy+Math.sin(la)*(R+22);
+    ctx.textAlign='center';ctx.fillText(provs[i],lx,ly);ctx.textAlign='right';}
+  // sweep
+  const swAng=((reduce?0:t/1000*0.9)%TAU)-Math.PI/2;
+  for(let i=0;i<46;i++){const a=swAng-i*0.016;const al=(1-i/46)*.5;
+    ctx.strokeStyle='rgba(34,211,238,'+al.toFixed(3)+')';ctx.lineWidth=i<4?2:1;
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(a)*R,cy+Math.sin(a)*R);ctx.stroke();}
+  // blips
+  S.blips=[];const now=Date.now();
+  provs.forEach((p,pi)=>{const list=S.byProv[p]||[];const M=list.length;
+    list.forEach((m,mi)=>{const spread=(mi+0.5)/M*0.8+0.1, a=pi*sw-Math.PI/2+sw*spread;
+      const c=m.created?Date.parse(m.created):S.minTs;
+      const rank=(S.maxTs-S.minTs)>0?(c-S.minTs)/(S.maxTs-S.minTs):1; // 0 old,1 new
+      const r=R*(0.24+0.76*(1-rank));
+      const x=cx+Math.cos(a)*r, y=cy+Math.sin(a)*r;
+      let col='#22d3ee';if(m.is_free)col='#34d399';else if(m.is_open_weight)col='#a855f7';
+      const sz=Math.max(1.8,Math.min(6.5,Math.log10((m.context_length||1000))/1.3));
+      const isNew=m.created&&(now-Date.parse(m.created))<3*864e5;
+      if(isNew){ctx.beginPath();ctx.arc(x,y,sz+3+2*Math.sin(t/300),0,TAU);
+        ctx.strokeStyle='rgba(245,158,11,'+(0.5+0.4*Math.sin(t/300))+')';ctx.lineWidth=1.4;ctx.stroke();}
+      ctx.beginPath();ctx.arc(x,y,sz,0,TAU);ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=8;ctx.fill();ctx.shadowBlur=0;
+      S.blips.push({x,y,m,sz});});});
+  ctx.fillStyle='rgba(107,122,147,.8)';ctx.font='11px Vazirmatn';ctx.textAlign='right';
+  ctx.fillText('اندازه = context · فاصله = قدمت · رنگ = رایگان/وزن‌باز کوانتومی',w-14,h-12);
+}
+function drawGalaxy(t){
+  const w=cv._w,h=cv._h,pad=54;const xs=S.models.map(m=>m.prompt).filter(v=>v>0);
+  if(!xs.length){ctx.clearRect(0,0,w,h);return;}
+  const lo=Math.log10(Math.min(...xs)),hi=Math.log10(Math.max(...xs));
+  const ys=S.models.map(m=>m.score).filter(v=>v!=null);
+  const ylo=ys.length?Math.min(...ys):0,yhi=ys.length?Math.max(...ys):1;
+  const X=v=>pad+(Math.log10(Math.max(v,1e-6))-lo)/(hi-lo||1)*(w-2*pad);
+  const Y=v=>h-pad-((v-ylo)/((yhi-ylo)||1))*(h-2*pad);
+  ctx.clearRect(0,0,w,h);
+  ctx.strokeStyle='rgba(29,43,74,.8)';ctx.lineWidth=1;
+  for(let i=0;i<=5;i++){const yy=pad+(h-2*pad)*i/5;ctx.beginPath();ctx.moveTo(pad,yy);ctx.lineTo(w-pad,yy);ctx.stroke();}
+  ctx.fillStyle='rgba(107,122,147,.9)';ctx.font='11px Vazirmatn';ctx.textAlign='right';
+  ctx.fillText('امتیاز (Elo)',w-pad,pad-16);ctx.fillText('قیمت ورودی $/1M (لگاریتمی)',w-pad-200,h-20);
+  S.blips=[];
+  S.models.forEach(m=>{if(!m.prompt||m.prompt<=0)return;const yv=m.score??(m.context_length?Math.log10(m.context_length)*100:ylo);
+    const x=X(m.prompt),y=Y(yv);const col=m.is_free?'#34d399':m.is_open_weight?'#a855f7':'#22d3ee';
+    const sz=Math.max(2,Math.min(9,Math.log10((m.context_length||1000))/1.0));
+    ctx.beginPath();ctx.arc(x,y,sz,0,TAU);ctx.fillStyle=col;ctx.globalAlpha=.72;ctx.fill();ctx.globalAlpha=1;
+    S.blips.push({x,y,m,sz});});
+}
+function loop(t){
+  const w=$('#cwrap').clientWidth,h=$('#cwrap').clientHeight;
+  if(Math.abs(w-(cv._w||0))>1||Math.abs(h-(cv._h||0))>1)sizeCanvas();
+  if(S.view==='radar')drawRadar(t);else if(S.view==='galaxy')drawGalaxy(t);
+  requestAnimationFrame(loop);
+}
+
+/* ---------- interactions ---------- */
+cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+  let best=null,bd=12;
+  for(const b of S.blips){const d=Math.hypot(b.x-mx,b.y-my);if(d<bd){bd=d;best=b;}}
+  const tip=$('#tip');
+  if(best){const m=best.m;tip.classList.remove('hidden');
+    tip.style.left=Math.min(mx+14,r.width-260)+'px';tip.style.top=(my+14)+'px';
+    tip.innerHTML=`<div style="font-weight:700">${esc(m.name)}</div>
+      <div style="color:var(--muted)">${esc(m.provider)}</div>
+      <div>context: <b>${fmt(m.context_length)}</b></div>
+      <div>ورودی: <b>${money(m.prompt)}</b> · خروجی: <b>${money(m.completion)}</b> /1M</div>
+      ${m.is_free?'<span class="chip free">رایگان</span>':''}${m.is_open_weight?'<span class="chip ow">وزن‌باز</span>':''}`;}
+  else tip.classList.add('hidden');
+  cv.style.cursor=best?'pointer':'default';});
+cv.addEventListener('click',()=>{const tip=$('#tip');if(tip.classList.contains('hidden'))return;
+  // find the blip currently under the tip anchor
+  const mm=S.blips.find(b=>b.m); if(mm)openModel(mm.m.id);});
+function openModel(id){const m=S.models.find(x=>x.id===id);if(!m)return;
+  const d=$('#drawer');d?.remove();const el=document.createElement('div');el.className='drawer';el.id='drawer';
+  el.innerHTML=`<button class="btn close" onclick="document.getElementById('drawer').remove()">✕</button>
+    <div style="color:var(--muted);font-family:var(--mono)">${esc(m.provider)}</div>
+    <h2>${esc(m.name)}</h2>
+    <div>${m.is_free?'<span class="chip free">FREE</span>':''}${m.is_open_weight?'<span class="chip ow">OPEN-WEIGHT</span>':''}</div>
+    <div class="grid2">
+      <div class="box"><span>context</span><b>${fmt(m.context_length)}</b></div>
+      <div class="box"><span>انتشار</span><b>${(m.created||'').slice(0,10)}</b></div>
+      <div class="box"><span>ورودی / 1M</span><b>${money(m.prompt)}</b></div>
+      <div class="box"><span>خروجی / 1M</span><b>${money(m.completion)}</b></div>
+    </div>
+    <div id="d-hist" style="color:var(--muted)">در حال بارگذاری جزئیات کامل…</div>`;
+  $('.stage').appendChild(el);
+  j('/api/v1/models/'+encodeURI(m.id)).then(full=>{if(!full)return;
+    const eps=(full.endpoints||[]).map(e=>`<tr><td>${esc(e.provider_name)}</td><td class="num">${money((e.pricing_per_million||{}).prompt)}</td>
+      <td class="num">${money((e.pricing_per_million||{}).completion)}</td><td>${e.quantization||'–'}</td>
+      <td class="num">${e.uptime_last_30m==null?'–':(+e.uptime_last_30m).toFixed(1)+'%'}</td></tr>`).join('')
+      ||'<tr><td colspan="5" class="empty">endpointی ثبت نشده</td></tr>';
+    $('#d-hist').innerHTML=`<div class="box" style="margin-top:12px"><span>توضیح</span>${esc((full.description||'').slice(0,400))}</div>
+      <h3 style="margin:16px 0 6px">providerها</h3>
+      <table><thead><tr><th>provider</th><th>ورودی</th><th>خروجی</th><th>quant</th><th>uptime</th></tr></thead><tbody>${eps}</tbody></table>
+      ${full.free_tier_note?`<div class="box" style="margin-top:12px;border-color:rgba(245,158,11,.4)">
+        <span>${full.free_tier_note.label_fa}</span><b>${full.free_tier_note.requests_per_minute} req/min · ${full.free_tier_note.requests_per_day_under_10_credits}–${full.free_tier_note.requests_per_day_at_least_10_credits} req/day</b></div>`:''}`;});
+}
+
+/* ---------- feed ---------- */
+function renderFeed(){
+  const f=$('#feed');
+  const list=(S.feedFilter==='impt'?S.eventsImpt:S.eventsAll)||[];
+  if(!list.length){f.innerHTML='<div class="empty">هنوز رویداد مهمی ثبت نشده — در حال پایش…</div>';return;}
+  f.innerHTML=list.slice(0,60).map(e=>{const fl=(e.severity!=='NORMAL')?'<span class="fl">🔥</span>':'';
+    return `<div class="ev ${e.severity}"><div class="t">${fl}<span>${esc(e.title)}</span>
+      <span class="tag ${e.severity}" style="margin-inline-start:auto">${e.severity}</span></div>
+      ${e.summary_fa?`<div class="s">${esc(e.summary_fa)}</div>`:''}
+      <div class="m">${e.type} · ${ago(e.created_at)}${e.payload&&e.payload.percent!=null?
+        ` · <b class="${e.payload.percent>=0?'up':'down'}">${e.payload.percent>=0?'▲':'▼'} ${Math.abs(e.payload.percent).toFixed(1)}%</b>`:''}</div></div>`;}).join('');
+}
+function renderTicker(){
+  const t=$('#tick');
+  if(!S.ticker.length){t.innerHTML='<span class="pk" style="color:var(--muted)">هنوز تغییر قیمتی ثبت نشده — تیکر پس از اولین تغییر پر می‌شود.</span>';return;}
+  t.innerHTML=S.ticker.map(p=>{const up=(p.percent||0)>=0;
+    return `<span class="pk">${up?'▲':'▼'} <b>${esc(p.name)}</b> <span style="color:var(--muted)">${p.field}</span>
+      <b class="${up?'up':'down'}">${money(p.old)} → ${money(p.new)} (${up?'+':'−'}${Math.abs(p.percent||0).toFixed(1)}%)</b></span>`;}).join('');
+}
+function renderSources(){
+  $('#sources').innerHTML=`<div class="srcgrid">${S.sources.map(s=>`<div class="src ${s.healthy?'':'bad'}">
+    <div class="h"><i></i>${esc(s.id)}</div>
+    <small>${s.category} · ${s.method} · trust ${s.trust}</small>
+    <div style="color:var(--muted);font-size:11px;margin-top:4px">${s.last_success_at?'آخرین موفقیت '+ago(s.last_success_at):'هنوز اجرا نشده'}
+    ${s.last_error?`<div style="color:var(--red)">${esc(s.last_error.slice(0,120))}</div>`:''}</div></div>`).join('')}</div>`;
+}
+function renderNews(){
+  if(!S.news.length){$('#news').innerHTML='<div class="empty">خبری دریافت نشده — ایجنت ساعتی هنوز اجرا نشده.</div>';return;}
+  $('#news').innerHTML=`<div class="news">${S.news.map(n=>`<div class="nw">
+    <div class="t">${n.url?`<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title||'')}</a>`:esc(n.title||'')}</div>
+    ${n.summary?`<div class="s">${esc(n.summary)}</div>`:''}
+    <div class="m">${esc(n.source_id)} · ${esc(n.category)} · ${ago(n.published_at||n.first_seen_at)}</div></div>`).join('')}</div>`;
+}
+function renderTracker(){
+  const q=($('#q').value||'').toLowerCase();
+  let rows=S.models.filter(m=>!q||m.name.toLowerCase().includes(q)||m.id.toLowerCase().includes(q));
+  rows=rows.slice(0,S._sort==='context'?rows.length:400);
+  if(S._sort==='context')rows.sort((a,b)=>(b.context_length||0)-(a.context_length||0));
+  $('#tracker').innerHTML=`<table><thead><tr><th>مدل</th><th>provider</th><th>context</th><th>ورودی</th><th>خروجی</th><th>ویژگی</th></tr></thead>
+   <tbody>${rows.slice(0,300).map(m=>`<tr onclick="openModel('${m.id}')"><td>${esc(m.name)}</td>
+    <td>${esc(m.provider)}</td><td class="num">${fmt(m.context_length)}</td><td class="num">${money(m.prompt)}</td>
+    <td class="num">${money(m.completion)}</td><td>${m.is_free?'<span class="chip free">free</span>':''}${m.is_open_weight?'<span class="chip ow">open</span>':''}</td></tr>`).join('')}</tbody></table>`;
+}
+window.openModel=openModel;
+
+/* ---------- SSE ---------- */
+function connect(){
+  const es=new EventSource('/api/v1/stream');
+  const set=ok=>{['#live','#live2'].forEach(s=>{const el=$(s);el.classList.toggle('ok',ok);el.classList.toggle('bad',!ok);});
+    $('#live-txt').textContent=ok?'زنده':'قطع';};
+  es.onopen=()=>set(true);
+  es.onerror=()=>set(false);
+  es.addEventListener('hello',()=>set(true));
+  es.addEventListener('event',ev=>{try{const e=JSON.parse(ev.data);
+    S.eventsImpt.unshift(e);S.eventsAll.unshift(e);
+    if(S.eventsImpt.length>200)S.eventsImpt.pop();if(S.eventsAll.length>200)S.eventsAll.pop();
+    renderFeed();
+    if(e.severity==='CRITICAL'&&e.type==='NEW_MODEL')alarm(e);}catch(_){}});
+}
+
+/* ---------- alarm ---------- */
+let audio;
+function beep(){if(!S.sound)return;try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+  [0,0.18,0.36].forEach(d=>{const o=audio.createOscillator(),g=audio.createGain();
+    o.type='square';o.frequency.value=880;g.gain.value=0.06;o.connect(g);g.connect(audio.destination);
+    o.start(audio.currentTime+d);o.stop(audio.currentTime+d+0.12);});}catch(_){}}
+function alarm(e){$('#ov').classList.remove('hidden');$('#frame').classList.add('alarm');
+  const p=e.payload||{};$('#ov-name').textContent=p.name||e.title;
+  $('#ov-meta').innerHTML=`${esc(p.provider||'')} · context <b>${fmt(p.context_length)}</b> ·
+    ورودی <b>${money((p.pricing_per_million||{}).prompt)}</b> · خروجی <b>${money((p.pricing_per_million||{}).completion)}</b> /1M`;
+  beep();}
+$('#ack').onclick=()=>{$('#ov').classList.add('hidden');$('#frame').classList.remove('alarm');};
+$('#sound').onclick=e=>{S.sound=!S.sound;e.target.textContent=S.sound?'🔊 صدا':'🔇 صدا';
+  e.target.classList.toggle('on',S.sound);if(S.sound)beep();};
+
+/* ---------- wiring ---------- */
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));t.classList.add('active');
+  S.view=t.dataset.v;
+  $('#cwrap').classList.toggle('hidden',!['radar','galaxy'].includes(S.view));
+  ['tracker','news','sources'].forEach(p=>$('#'+p).classList.toggle('hidden',S.view!==p));
+  if(S.view==='radar'||S.view==='galaxy')sizeCanvas();
+  if(S.view==='tracker')renderTracker();
+  if(S.view==='news')renderNews();
+});
+$('#q').addEventListener('input',renderTracker);
+document.querySelectorAll('.ff').forEach(b=>b.onclick=()=>{S.feedFilter=b.dataset.f;
+  document.querySelectorAll('.ff').forEach(x=>x.classList.toggle('on',x===b));renderFeed();});
+addEventListener('resize',sizeCanvas);
+setInterval(()=>{$('#clock').textContent=new Date().toLocaleTimeString('en-GB');},1000);
+sizeCanvas();loadAll();connect();requestAnimationFrame(loop);
+setInterval(loadAll,60000);
+</script>
+</body>
+</html>

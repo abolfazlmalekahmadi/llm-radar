@@ -47,6 +47,61 @@ def cmd_ingest_openrouter(args: argparse.Namespace) -> int:
     return asyncio.run(_run())
 
 
+def cmd_ingest_feeds(args: argparse.Namespace) -> int:
+    from . import events as event_engine
+    from .http import Fetcher
+    from .ingest.feed import FeedIngestor
+
+    async def _run() -> int:
+        engine = make_engine()
+        Base.metadata.create_all(engine)
+        sm = make_sessionmaker(engine)
+        cats = set(args.category.split(",")) if args.category else None
+        async with Fetcher() as fetcher:
+            with sm() as session:
+                sync_sources(session)
+                rep = await FeedIngestor(session, fetcher=fetcher).ingest(categories=cats, limit=args.limit)
+                evs = event_engine.generate_news_events(session, rep.new_raw_items)
+                session.commit()
+        import json
+
+        print(json.dumps({**rep.as_dict(), "news_events": len(evs)}, indent=2, ensure_ascii=False))
+        return 0
+
+    return asyncio.run(_run())
+
+
+def cmd_ingest_all(args: argparse.Namespace) -> int:
+    from . import events as event_engine
+    from .http import Fetcher
+    from .ingest.feed import FeedIngestor
+
+    async def _run() -> int:
+        engine = make_engine()
+        Base.metadata.create_all(engine)
+        sm = make_sessionmaker(engine)
+        async with Fetcher() as fetcher:
+            with sm() as session:
+                sync_sources(session)
+                orx = await OpenRouterIngestor(session, fetcher=fetcher).ingest(
+                    fetch_endpoints=not args.no_endpoints, endpoint_budget=args.endpoint_budget
+                )
+            with sm() as session:
+                ing = FeedIngestor(session, fetcher=fetcher)
+                feeds = await ing.ingest(categories={"news", "official", "community", "hubs"})
+                news_events = event_engine.generate_news_events(session, feeds.new_raw_items)
+                session.commit()
+        import json
+
+        print(json.dumps(
+            {"openrouter": orx.as_dict(), "feeds": feeds.as_dict(), "news_events": len(news_events)},
+            indent=2, ensure_ascii=False,
+        ))
+        return 0
+
+    return asyncio.run(_run())
+
+
 def cmd_sources_list(args: argparse.Namespace) -> int:
     specs = load_sources()
     if args.category:
@@ -173,6 +228,16 @@ def build_parser() -> argparse.ArgumentParser:
     orx.add_argument("--endpoint-budget", type=int, default=None, help="max models to fetch endpoints for")
     orx.add_argument("--force", action="store_true", help="ignore content-hash/ETag short-circuit")
     orx.set_defaults(func=cmd_ingest_openrouter)
+
+    fdp = ing_sub.add_parser("feeds", help="ingest RSS/JSON news feeds")
+    fdp.add_argument("--category", help="comma-separated categories: news,official,community,hubs")
+    fdp.add_argument("--limit", type=int, help="max sources this pass")
+    fdp.set_defaults(func=cmd_ingest_feeds)
+
+    alp = ing_sub.add_parser("all", help="OpenRouter + news feeds in one pass")
+    alp.add_argument("--no-endpoints", action="store_true")
+    alp.add_argument("--endpoint-budget", type=int, default=None)
+    alp.set_defaults(func=cmd_ingest_all)
 
     src = sub.add_parser("sources", help="manage sources.yaml")
     src_sub = src.add_subparsers(dest="action", required=True)

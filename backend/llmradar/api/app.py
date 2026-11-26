@@ -4,22 +4,26 @@ import asyncio
 import datetime as dt
 import json
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, StreamingResponse
-from sqlalchemy import func, select
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db import get_db, get_sessionmaker
 from ..logging_setup import get_logger, setup_logging
-from ..models import Event, Model, ModelEndpoint, ModelHistory, Source
+from ..models import Event, Model, ModelEndpoint, ModelHistory, RawItem, Source
 from ..normalize import price_table_per_million
 from .docs_limits import FREE_TIER_NOTE
 
 log = get_logger("llmradar.api")
+
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 
 @asynccontextmanager
@@ -37,47 +41,13 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+if STATIC_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
 @app.get("/", include_in_schema=False)
-def index(session: Session = Depends(get_db)) -> HTMLResponse:
-    """Tiny landing page so bringing the stack up shows something useful."""
-    models = session.scalar(select(func.count()).select_from(Model)) or 0
-    endpoints = session.scalar(select(func.count()).select_from(ModelEndpoint)) or 0
-    sources = session.scalar(select(func.count()).select_from(Source)) or 0
-    events = session.scalar(select(func.count()).select_from(Event)) or 0
-    html = f"""<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LLM Radar</title>
-<style>
- body{{margin:0;background:#05070d;color:#dbe4f0;font:15px/1.7 system-ui,Vazirmatn,sans-serif}}
- .w{{max-width:760px;margin:0 auto;padding:48px 20px}}
- h1{{font-size:26px;margin:0 0 4px}} .sub{{color:#7c8aa0;margin-bottom:28px}}
- .n{{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:26px}}
- .c{{background:#0c1220;border:1px solid #172036;border-radius:12px;padding:14px 18px;min-width:120px}}
- .c b{{display:block;font:600 24px ui-monospace,monospace;color:#57e6d9}}
- .c span{{color:#7c8aa0;font-size:12px}}
- a{{color:#8ad7ff;text-decoration:none}} a:hover{{text-decoration:underline}}
- ul{{list-style:none;padding:0}} li{{padding:6px 0;border-bottom:1px solid #101828}}
- code{{background:#0c1220;border:1px solid #172036;border-radius:6px;padding:1px 6px;font-size:12px}}
-</style></head><body><div class="w">
-<h1>🛰️ LLM Radar</h1><div class="sub">ایستگاه فرماندهی زندهٔ دنیای LLM — backend بالا آمد.</div>
-<div class="n">
- <div class="c"><b>{models}</b><span>models</span></div>
- <div class="c"><b>{endpoints}</b><span>provider endpoints</span></div>
- <div class="c"><b>{sources}</b><span>sources</span></div>
- <div class="c"><b>{events}</b><span>events</span></div>
-</div>
-<ul>
- <li><a href="/docs">/docs</a> — OpenAPI</li>
- <li><a href="/health">/health</a> · <a href="/api/v1/stats">/api/v1/stats</a></li>
- <li><a href="/api/v1/models?limit=20">/api/v1/models</a> · <a href="/api/v1/models?free=true">free models</a></li>
- <li><a href="/api/v1/sources">/api/v1/sources</a> · <a href="/api/v1/events">/api/v1/events</a></li>
- <li><a href="/api/v1/stream">/api/v1/stream</a> — SSE</li>
-</ul>
-<p class="sub">یک مدل: <code>/api/v1/models/&lt;author&gt;/&lt;slug&gt;</code></p>
-</div></body></html>"""
-    return HTMLResponse(html)
+def index() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 # ---------------------------------------------------------------------------
@@ -87,6 +57,17 @@ def index(session: Session = Depends(get_db)) -> HTMLResponse:
 
 def _iso(v: Any) -> Any:
     return v.isoformat() if isinstance(v, dt.datetime) else v
+
+
+def _elo(m: Model) -> float | None:
+    b = m.benchmarks or {}
+    best = None
+    for arr in b.values():
+        if isinstance(arr, list):
+            for item in arr:
+                if isinstance(item, dict) and isinstance(item.get("elo"), (int, float)):
+                    best = item["elo"] if best is None else max(best, item["elo"])
+    return best
 
 
 def serialize_model(m: Model, *, full: bool = False) -> dict[str, Any]:
@@ -134,8 +115,8 @@ def serialize_model(m: Model, *, full: bool = False) -> dict[str, Any]:
                 "default_parameters": m.default_parameters,
                 "supported_voices": m.supported_voices,
                 "architecture": m.architecture_raw,
-                "pricing": m.pricing,  # raw, per-token, exactly as OpenRouter returned
-                "raw_payload": m.raw_payload,  # every field, verbatim
+                "pricing": m.pricing,
+                "raw_payload": m.raw_payload,
                 "endpoints": [serialize_endpoint(e) for e in m.endpoints],
                 "free_tier_note": FREE_TIER_NOTE if m.is_free else None,
             }
@@ -165,7 +146,15 @@ def serialize_endpoint(e: ModelEndpoint) -> dict[str, Any]:
         "supported_parameters": e.supported_parameters,
         "supports_tool_choice": e.supports_tool_choice,
         "supports_implicit_caching": e.supports_implicit_caching,
-        # rate_limit intentionally absent: OpenRouter returns none, we never invent it.
+    }
+
+
+def serialize_event(e: Event) -> dict[str, Any]:
+    return {
+        "id": e.id, "type": e.type, "severity": e.severity, "status": e.status,
+        "title": e.title, "summary_fa": e.summary_fa, "summary_en": e.summary_en,
+        "model_id": e.model_id, "confidence": e.confidence, "sources_count": e.sources_count,
+        "payload": e.payload, "created_at": _iso(e.created_at),
     }
 
 
@@ -176,9 +165,11 @@ def serialize_endpoint(e: ModelEndpoint) -> dict[str, Any]:
 
 @app.get("/health")
 def health(session: Session = Depends(get_db)) -> dict[str, Any]:
-    models = session.scalar(select(func.count()).select_from(Model)) or 0
-    sources = session.scalar(select(func.count()).select_from(Source)) or 0
-    return {"status": "ok", "models": models, "sources": sources}
+    return {
+        "status": "ok",
+        "models": session.scalar(select(func.count()).select_from(Model)) or 0,
+        "sources": session.scalar(select(func.count()).select_from(Source)) or 0,
+    }
 
 
 @app.get("/api/v1/stats")
@@ -190,10 +181,25 @@ def stats(session: Session = Depends(get_db)) -> dict[str, Any]:
         "endpoints": session.scalar(select(func.count()).select_from(ModelEndpoint)) or 0,
         "history_rows": session.scalar(select(func.count()).select_from(ModelHistory)) or 0,
         "events": session.scalar(select(func.count()).select_from(Event)) or 0,
+        "critical_events": session.scalar(
+            select(func.count()).select_from(Event).where(Event.severity == "CRITICAL")
+        ) or 0,
         "sources": session.scalar(select(func.count()).select_from(Source)) or 0,
         "unhealthy_sources": session.scalar(
             select(func.count()).select_from(Source).where(Source.healthy.is_(False))
         ) or 0,
+    }
+
+
+@app.get("/api/v1/overview")
+def overview(session: Session = Depends(get_db)) -> dict[str, Any]:
+    last_event = session.scalar(select(func.max(Event.created_at)))
+    last_fetch = session.scalar(select(func.max(Source.last_success_at)))
+    return {
+        "stats": stats(session),
+        "last_event_at": _iso(last_event),
+        "last_fetch_at": _iso(last_fetch),
+        "generated_at": _iso(dt.datetime.now(dt.timezone.utc)),
     }
 
 
@@ -228,17 +234,103 @@ def list_models(
         "name": Model.canonical_name.asc(),
         "prompt_price": Model.canonical_name.asc(),
     }[sort]
-    stmt = stmt.order_by(order).limit(limit).offset(offset)
-    rows = session.scalars(stmt).all()
+    rows = session.scalars(stmt.order_by(order).limit(limit).offset(offset)).all()
     return {"total": total, "count": len(rows), "items": [serialize_model(m) for m in rows]}
 
 
-@app.get("/api/v1/models/{model_id:path}")
-def get_model(model_id: str, session: Session = Depends(get_db)) -> dict[str, Any]:
-    m = session.get(Model, model_id)
-    if m is None:
-        raise HTTPException(status_code=404, detail=f"model {model_id!r} not found")
-    return serialize_model(m, full=True)
+@app.get("/api/v1/radar")
+def radar(session: Session = Depends(get_db), limit: int = Query(400, ge=1, le=1000)) -> dict[str, Any]:
+    """Compact model list for the radar/galaxy visualisations."""
+    rows = session.scalars(
+        select(Model).where(Model.active.is_(True)).order_by(Model.created.desc()).limit(limit)
+    ).all()
+    items = []
+    for m in rows:
+        pm = m.pricing_per_million or {}
+        items.append({
+            "id": m.id, "name": m.canonical_name, "provider": m.provider,
+            "context_length": m.context_length, "created": _iso(m.created),
+            "prompt": pm.get("prompt"), "completion": pm.get("completion"),
+            "is_free": m.is_free, "is_open_weight": m.is_open_weight,
+            "score": _elo(m), "modality": m.modality,
+        })
+    providers = sorted({i["provider"] for i in items if i["provider"]})
+    return {"count": len(items), "providers": providers, "items": items}
+
+
+@app.get("/api/v1/ticker")
+def ticker(session: Session = Depends(get_db), limit: int = Query(60, ge=1, le=200)) -> dict[str, Any]:
+    """Recent price changes for the bottom ticker (spec §6c)."""
+    rows = session.scalars(
+        select(ModelHistory)
+        .where(ModelHistory.field.like("pricing.%"))
+        .order_by(ModelHistory.changed_at.desc())
+        .limit(limit)
+    ).all()
+    items = []
+    for h in rows:
+        old, new = h.old_value, h.new_value
+        pct = None
+        try:
+            if old is not None and float(old) != 0:
+                pct = (float(new) - float(old)) / float(old) * 100.0
+        except (TypeError, ValueError):
+            pct = None
+        m = session.get(Model, h.model_id)
+        items.append({
+            "model_id": h.model_id, "name": m.canonical_name if m else h.model_id,
+            "provider": m.provider if m else None, "field": h.field.replace("pricing.", ""),
+            "old": old, "new": new, "percent": pct, "changed_at": _iso(h.changed_at),
+        })
+    return {"count": len(items), "items": items}
+
+
+@app.get("/api/v1/events")
+def list_events(
+    session: Session = Depends(get_db),
+    severity: str | None = None,
+    type: str | None = None,
+    important: bool = False,
+    limit: int = Query(60, ge=1, le=500),
+) -> dict[str, Any]:
+    stmt = select(Event)
+    if severity:
+        stmt = stmt.where(Event.severity == severity)
+    if type:
+        stmt = stmt.where(Event.type == type)
+    if important:
+        stmt = stmt.where(
+            or_(
+                Event.severity.in_(["CRITICAL", "MAJOR"]),
+                Event.type.in_(["NEW_MODEL", "PRICE_CHANGE", "CONTEXT_CHANGE", "MODEL_REMOVED"]),
+            )
+        )
+    rows = session.scalars(stmt.order_by(Event.created_at.desc(), Event.id.desc()).limit(limit)).all()
+    return {"count": len(rows), "items": [serialize_event(e) for e in rows]}
+
+
+@app.get("/api/v1/news")
+def list_news(
+    session: Session = Depends(get_db),
+    category: str | None = None,
+    limit: int = Query(40, ge=1, le=200),
+) -> dict[str, Any]:
+    stmt = (
+        select(RawItem, Source)
+        .join(Source, Source.id == RawItem.source_id)
+        .where(Source.category.in_(["news", "official", "community", "hubs"]))
+    )
+    if category:
+        stmt = stmt.where(Source.category == category)
+    stmt = stmt.order_by(func.coalesce(RawItem.published_at, RawItem.first_seen_at).desc()).limit(limit)
+    items = []
+    for ri, src in session.execute(stmt).all():
+        items.append({
+            "source_id": ri.source_id, "category": src.category, "title": ri.title,
+            "url": ri.url, "summary": ri.summary, "published_at": _iso(ri.published_at),
+            "first_seen_at": _iso(ri.first_seen_at),
+        })
+    return {"count": len(items), "items": items}
 
 
 @app.get("/api/v1/models/{model_id:path}/history")
@@ -251,8 +343,7 @@ def get_model_history(
     stmt = select(ModelHistory).where(ModelHistory.model_id == model_id)
     if field:
         stmt = stmt.where(ModelHistory.field == field)
-    stmt = stmt.order_by(ModelHistory.changed_at.desc()).limit(limit)
-    rows = session.scalars(stmt).all()
+    rows = session.scalars(stmt.order_by(ModelHistory.changed_at.desc()).limit(limit)).all()
     return {
         "model_id": model_id,
         "count": len(rows),
@@ -263,32 +354,12 @@ def get_model_history(
     }
 
 
-@app.get("/api/v1/events")
-def list_events(
-    session: Session = Depends(get_db),
-    severity: str | None = None,
-    type: str | None = None,
-    limit: int = Query(50, ge=1, le=500),
-) -> dict[str, Any]:
-    stmt = select(Event)
-    if severity:
-        stmt = stmt.where(Event.severity == severity)
-    if type:
-        stmt = stmt.where(Event.type == type)
-    stmt = stmt.order_by(Event.created_at.desc()).limit(limit)
-    rows = session.scalars(stmt).all()
-    return {
-        "count": len(rows),
-        "items": [
-            {
-                "id": r.id, "type": r.type, "severity": r.severity, "status": r.status,
-                "title": r.title, "summary_fa": r.summary_fa, "model_id": r.model_id,
-                "confidence": r.confidence, "sources_count": r.sources_count,
-                "created_at": _iso(r.created_at),
-            }
-            for r in rows
-        ],
-    }
+@app.get("/api/v1/models/{model_id:path}")
+def get_model(model_id: str, session: Session = Depends(get_db)) -> dict[str, Any]:
+    m = session.get(Model, model_id)
+    if m is None:
+        raise HTTPException(status_code=404, detail=f"model {model_id!r} not found")
+    return serialize_model(m, full=True)
 
 
 @app.get("/api/v1/sources")
@@ -301,8 +372,7 @@ def list_sources(session: Session = Depends(get_db)) -> dict[str, Any]:
                 "id": s.id, "category": s.category, "url": s.url, "method": s.method,
                 "interval": s.interval, "trust": s.trust, "enabled": s.enabled,
                 "healthy": s.healthy, "consecutive_failures": s.consecutive_failures,
-                "last_success_at": _iso(s.last_success_at), "last_error": s.last_error,
-                "note": s.note,
+                "last_success_at": _iso(s.last_success_at), "last_error": s.last_error, "note": s.note,
             }
             for s in rows
         ],
@@ -315,22 +385,19 @@ async def stream() -> StreamingResponse:
 
     async def gen():
         sessionmaker = get_sessionmaker()
-        last_id = 0
         with sessionmaker() as s:
             last_id = s.scalar(select(func.coalesce(func.max(Event.id), 0))) or 0
         yield f"event: hello\ndata: {json.dumps({'last_event_id': last_id})}\n\n"
         while True:
-            await asyncio.sleep(5)
-            with sessionmaker() as s:
-                rows = s.scalars(select(Event).where(Event.id > last_id).order_by(Event.id)).all()
-                for r in rows:
-                    last_id = r.id
-                    payload = {
-                        "id": r.id, "type": r.type, "severity": r.severity,
-                        "model_id": r.model_id, "title": r.title,
-                        "summary_fa": r.summary_fa, "created_at": _iso(r.created_at),
-                    }
-                    yield f"event: {r.type.lower()}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+            await asyncio.sleep(4)
+            try:
+                with sessionmaker() as s:
+                    rows = s.scalars(select(Event).where(Event.id > last_id).order_by(Event.id)).all()
+                    for r in rows:
+                        last_id = r.id
+                        yield f"event: event\ndata: {json.dumps(serialize_event(r), ensure_ascii=False)}\n\n"
+            except Exception as exc:  # never kill the stream
+                log.warning("stream error: %s", exc)
             yield ": heartbeat\n\n"
 
     return StreamingResponse(gen(), media_type="text/event-stream")

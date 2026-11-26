@@ -7,6 +7,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import events as event_engine
 from ..config import Settings, get_settings
 from ..hashing import sha256_hex
 from ..http import Fetcher
@@ -48,6 +49,7 @@ class IngestReport:
     history_rows: int = 0
     endpoints_fetched: int = 0
     endpoint_rows: int = 0
+    events_created: int = 0
     errors: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
@@ -62,6 +64,7 @@ class IngestReport:
             "history_rows": self.history_rows,
             "endpoints_fetched": self.endpoints_fetched,
             "endpoint_rows": self.endpoint_rows,
+            "events_created": self.events_created,
             "errors": self.errors,
         }
 
@@ -103,6 +106,7 @@ class OpenRouterIngestor:
         self.settings = settings or get_settings()
         self.fetcher = fetcher or Fetcher(self.settings)
         self.base = self.settings.openrouter_base_url.rstrip("/")
+        self._history: list[ModelHistory] = []
 
     # -- public ------------------------------------------------------------
 
@@ -116,6 +120,8 @@ class OpenRouterIngestor:
         report = IngestReport()
         source = self._ensure_source("openrouter_models")
         run = self._start_run(source)
+        had_models = event_engine.is_bootstrapped(self.session)
+        self._history = []
         try:
             res = await self.fetcher.fetch(
                 f"{self.base}/models",
@@ -176,6 +182,13 @@ class OpenRouterIngestor:
         if fetch_endpoints:
             budget = self.settings.openrouter_endpoints_budget if endpoint_budget is None else endpoint_budget
             await self._ingest_endpoints(report, budget, force)
+
+        # event engine (spec §5): bootstrap never alerts; later runs do.
+        new_events = event_engine.generate_new_model_events(
+            self.session, report.new_model_ids, alert=had_models
+        )
+        new_events += event_engine.generate_history_events(self.session, self._history)
+        report.events_created = len(new_events)
 
         self._finish_run(
             source, run, status="ok", http_status=res.status,
@@ -276,12 +289,11 @@ class OpenRouterIngestor:
         return removed
 
     def _add_history(self, model: Model, fld: str, old: Any, new: Any) -> int:
-        self.session.add(
-            ModelHistory(
-                model_id=model.id, field=fld,
-                old_value=old, new_value=new, source_id="openrouter_models",
-            )
+        row = ModelHistory(
+            model_id=model.id, field=fld, old_value=old, new_value=new, source_id="openrouter_models"
         )
+        self.session.add(row)
+        self._history.append(row)
         return 1
 
     # -- endpoints ---------------------------------------------------------

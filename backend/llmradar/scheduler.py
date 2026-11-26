@@ -5,36 +5,51 @@ import asyncio
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
+from . import events as event_engine
 from .db import Base, get_sessionmaker, make_engine, make_sessionmaker, session_scope
+from .http import Fetcher
+from .ingest.feed import FeedIngestor
 from .ingest.openrouter import OpenRouterIngestor, sync_sources
 from .logging_setup import get_logger, setup_logging
 from .sources import load_sources
 
 log = get_logger("llmradar.scheduler")
 
+MODELS_JOB = "openrouter_models"
+ENDPOINTS_JOB = "openrouter_endpoints"
+FEEDS_JOB = "feeds_hourly"
 
-# Ingesters wired so far. The remaining source methods (rss/html/headless) land
-# in later stages and register here as they are implemented.
+
 async def job_openrouter_models() -> None:
-    from .http import Fetcher
-
-    sm = get_sessionmaker()
+    sessionmaker = get_sessionmaker()
     async with Fetcher() as fetcher:
-        with sm() as session:
-            ing = OpenRouterIngestor(session, fetcher=fetcher)
-            report = await ing.ingest(fetch_endpoints=False)
+        with sessionmaker() as session:
+            report = await OpenRouterIngestor(session, fetcher=fetcher).ingest(fetch_endpoints=False)
             log.info("openrouter_models: %s", report.as_dict())
 
 
 async def job_openrouter_endpoints() -> None:
-    from .http import Fetcher
-
-    sm = get_sessionmaker()
+    sessionmaker = get_sessionmaker()
     async with Fetcher() as fetcher:
-        with sm() as session:
-            ing = OpenRouterIngestor(session, fetcher=fetcher)
-            report = await ing.ingest(force=True)
+        with sessionmaker() as session:
+            report = await OpenRouterIngestor(session, fetcher=fetcher).ingest(force=True)
             log.info("openrouter_endpoints: %s", report.as_dict())
+
+
+async def job_feeds() -> None:
+    """The hourly agent: pull news/official/community feeds and classify them."""
+    sessionmaker = get_sessionmaker()
+    async with Fetcher() as fetcher:
+        with sessionmaker() as session:
+            ing = FeedIngestor(session, fetcher=fetcher)
+            report = await ing.ingest(categories={"news", "official", "community", "hubs"})
+            new_events = event_engine.generate_news_events(session, report.new_raw_items)
+            session.commit()
+            log.info("feeds: %s | news events: %d", report.as_dict(), len(new_events))
+
+
+# Backwards-friendly alias.
+job_feeds_hourly = job_feeds
 
 
 class Runner:
@@ -47,23 +62,21 @@ class Runner:
         self.scheduler = AsyncIOScheduler()
 
     def register(self) -> None:
-        for spec in load_sources():
-            if spec.id == "openrouter_models":
-                self.scheduler.add_job(
-                    job_openrouter_models,
-                    IntervalTrigger(seconds=spec.interval),
-                    id=spec.id, max_instances=1, coalesce=True,
-                )
-            elif spec.id == "openrouter_endpoints":
-                self.scheduler.add_job(
-                    job_openrouter_endpoints,
-                    IntervalTrigger(seconds=spec.interval),
-                    id=spec.id, max_instances=1, coalesce=True,
-                )
-            # else: not implemented yet (stage 3+)
+        specs = {s.id: s for s in load_sources()}
+        models_iv = specs[MODELS_JOB].interval if MODELS_JOB in specs else 300
+        eps_iv = specs[ENDPOINTS_JOB].interval if ENDPOINTS_JOB in specs else 900
+        self.scheduler.add_job(job_openrouter_models, IntervalTrigger(seconds=models_iv),
+                               id=MODELS_JOB, max_instances=1, coalesce=True)
+        self.scheduler.add_job(job_openrouter_endpoints, IntervalTrigger(seconds=eps_iv),
+                               id=ENDPOINTS_JOB, max_instances=1, coalesce=True)
+        # The hourly self-update the product promises: models + news every hour.
+        self.scheduler.add_job(job_feeds, IntervalTrigger(seconds=3600),
+                               id=FEEDS_JOB, max_instances=1, coalesce=True)
 
     async def serve(self) -> None:
         self.register()
+        # first pass shortly after boot so the dashboard has news immediately
+        self.scheduler.add_job(job_feeds, id="feeds_boot", misfire_grace_time=None)
         self.scheduler.start()
         log.info("scheduler started with %d jobs", len(self.scheduler.get_jobs()))
         try:

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Test Feed</title>
+    <item>
+      <title>OpenAI introduces GPT-6, a new frontier model</title>
+      <link>https://example.com/gpt6</link>
+      <guid>gpt6</guid>
+      <description>&lt;p&gt;A major release that raises the bar.&lt;/p&gt;</description>
+      <pubDate>Wed, 01 Jan 2026 10:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Notes on coffee brewing</title>
+      <link>https://example.com/coffee</link>
+      <guid>coffee</guid>
+      <description>Nothing about models here.</description>
+    </item>
+  </channel>
+</rss>
