@@ -19,33 +19,39 @@ MODELS_JOB = "openrouter_models"
 ENDPOINTS_JOB = "openrouter_endpoints"
 FEEDS_JOB = "feeds_hourly"
 
+# Only one ingest writer at a time — SQLite (local dev) locks on concurrent writes.
+_LOCK = asyncio.Lock()
+
 
 async def job_openrouter_models() -> None:
-    sessionmaker = get_sessionmaker()
-    async with Fetcher() as fetcher:
-        with sessionmaker() as session:
-            report = await OpenRouterIngestor(session, fetcher=fetcher).ingest(fetch_endpoints=False)
-            log.info("openrouter_models: %s", report.as_dict())
+    async with _LOCK:
+        sessionmaker = get_sessionmaker()
+        async with Fetcher() as fetcher:
+            with sessionmaker() as session:
+                report = await OpenRouterIngestor(session, fetcher=fetcher).ingest(fetch_endpoints=False)
+                log.info("openrouter_models: %s", report.as_dict())
 
 
 async def job_openrouter_endpoints() -> None:
-    sessionmaker = get_sessionmaker()
-    async with Fetcher() as fetcher:
-        with sessionmaker() as session:
-            report = await OpenRouterIngestor(session, fetcher=fetcher).ingest(force=True)
-            log.info("openrouter_endpoints: %s", report.as_dict())
+    async with _LOCK:
+        sessionmaker = get_sessionmaker()
+        async with Fetcher() as fetcher:
+            with sessionmaker() as session:
+                report = await OpenRouterIngestor(session, fetcher=fetcher).ingest(force=True)
+                log.info("openrouter_endpoints: %s", report.as_dict())
 
 
 async def job_feeds() -> None:
     """The hourly agent: pull news/official/community feeds and classify them."""
-    sessionmaker = get_sessionmaker()
-    async with Fetcher() as fetcher:
-        with sessionmaker() as session:
-            ing = FeedIngestor(session, fetcher=fetcher)
-            report = await ing.ingest(categories={"news", "official", "community", "hubs"})
-            new_events = event_engine.generate_news_events(session, report.new_raw_items)
-            session.commit()
-            log.info("feeds: %s | news events: %d", report.as_dict(), len(new_events))
+    async with _LOCK:
+        sessionmaker = get_sessionmaker()
+        async with Fetcher() as fetcher:
+            with sessionmaker() as session:
+                ing = FeedIngestor(session, fetcher=fetcher)
+                report = await ing.ingest(categories={"news", "official", "community", "hubs"})
+                new_events = event_engine.generate_news_events(session, report.new_raw_items)
+                session.commit()
+                log.info("feeds: %s | news events: %d", report.as_dict(), len(new_events))
 
 
 # Backwards-friendly alias.
