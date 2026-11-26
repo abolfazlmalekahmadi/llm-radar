@@ -1,0 +1,97 @@
+{
+  "data": [
+    {
+      "id": "acme/alpha-1",
+      "canonical_slug": "acme/alpha-1-20260101",
+      "name": "Acme: Alpha 1",
+      "created": 1767225600,
+      "description": "A frontier text model used in tests.",
+      "context_length": 128000,
+      "architecture": {
+        "modality": "text->text",
+        "input_modalities": ["text"],
+        "output_modalities": ["text"],
+        "tokenizer": "Test",
+        "instruct_type": null
+      },
+      "pricing": {
+        "prompt": "0.000001",
+        "completion": "0.000002",
+        "input_cache_read": "0.0000001"
+      },
+      "top_provider": {
+        "context_length": 128000,
+        "max_completion_tokens": 8192,
+        "is_moderated": false
+      },
+      "per_request_limits": null,
+      "supported_parameters": ["tools", "reasoning", "temperature"],
+      "default_parameters": {"temperature": null, "top_p": null},
+      "reasoning": {"mandatory": false, "default_enabled": true, "supported_efforts": ["low", "high"]},
+      "knowledge_cutoff": "2025-06",
+      "expiration_date": null,
+      "hugging_face_id": "",
+      "supported_voices": null,
+      "links": {"details": "/api/v1/models/acme/alpha-1/endpoints"},
+      "endpoints": ["/api/v1/chat/completions"],
+      "benchmarks": {"design_arena": [{"arena": "agents", "category": "fullstack", "elo": 1100, "win_rate": 44.0, "rank": 30}]}
+    },
+    {
+      "id": "acme/beta-2:free",
+      "canonical_slug": "acme/beta-2",
+      "name": "Acme: Beta 2 (free)",
+      "created": 1767225601,
+      "description": "Open weights free model.",
+      "context_length": 32000,
+      "architecture": {
+        "modality": "text+image->text",
+        "input_modalities": ["text", "image"],
+        "output_modalities": ["text"],
+        "tokenizer": "Test",
+        "instruct_type": "chatml"
+      },
+      "pricing": {"prompt": "0", "completion": "0"},
+      "top_provider": {"context_length": 32000, "max_completion_tokens": 4096, "is_moderated": false},
+      "per_request_limits": null,
+      "supported_parameters": [],
+      "hugging_face_id": "acme/beta-2",
+      "expiration_date": null,
+      "links": {"details": "/api/v1/models/acme/beta-2/endpoints"},
+      "endpoints": ["/api/v1/chat/completions"]
+    },
+    {
+      "id": "zeta/gamma-3",
+      "canonical_slug": "zeta/gamma-3",
+      "name": "Zeta: Gamma 3",
+      "created": 1767225602,
+      "description": "A model with tiered pricing overrides.",
+      "context_length": 200000,
+      "architecture": {
+        "modality": "text+image+file->text",
+        "input_modalities": ["text", "image", "file"],
+        "output_modalities": ["text"],
+        "tokenizer": "Test",
+        "instruct_type": null
+      },
+      "pricing": {
+        "prompt": "0.000002",
+        "completion": "0.000012",
+        "overrides": [
+          {
+            "min_prompt_tokens": 200000,
+            "prompt": "0.000004",
+            "completion": "0.000018"
+          }
+        ]
+      },
+      "top_provider": {"context_length": 200000, "max_completion_tokens": 65536, "is_moderated": true},
+      "per_request_limits": null,
+      "supported_parameters": ["tools", "structured_outputs", "response_format"],
+      "expiration_date": "2027-01-31",
+      "links": {"details": "/api/v1/models/zeta/gamma-3/endpoints"},
+      "endpoints": ["/api/v1/chat/completions", "/api/v1/responses"]
+    }
+  ],
+  "total_count": 3,
+  "links": {}
+}

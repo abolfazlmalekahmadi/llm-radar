@@ -1,0 +1,212 @@
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+from pathlib import Path
+
+from .config import get_settings
+from .db import Base, make_engine, make_sessionmaker, session_scope
+from .ingest.openrouter import OpenRouterIngestor, sync_sources
+from .logging_setup import get_logger, setup_logging
+from .sources import load_sources
+
+log = get_logger("llmradar.cli")
+
+
+def cmd_init_db(_args: argparse.Namespace) -> int:
+    engine = make_engine()
+    Base.metadata.create_all(engine)
+    with session_scope() as session:
+        n = sync_sources(session)
+    print(f"Database ready. {n} sources synced from {get_settings().sources_file}")
+    return 0
+
+
+def cmd_ingest_openrouter(args: argparse.Namespace) -> int:
+    from .http import Fetcher
+
+    async def _run() -> int:
+        engine = make_engine()
+        Base.metadata.create_all(engine)
+        sm = make_sessionmaker(engine)
+        async with Fetcher() as fetcher:
+            with sm() as session:
+                sync_sources(session)
+                ing = OpenRouterIngestor(session, fetcher=fetcher)
+                report = await ing.ingest(
+                    fetch_endpoints=not args.no_endpoints,
+                    endpoint_budget=args.endpoint_budget,
+                    force=args.force,
+                )
+        import json
+
+        print(json.dumps(report.as_dict(), indent=2, ensure_ascii=False))
+        return 0 if report.status != "error" else 1
+
+    return asyncio.run(_run())
+
+
+def cmd_sources_list(args: argparse.Namespace) -> int:
+    specs = load_sources()
+    if args.category:
+        specs = [s for s in specs if s.category == args.category]
+    for s in specs:
+        flag = " (template)" if s.is_template else ""
+        print(f"{s.category:13s} {s.id:28s} {s.method:8s} every {s.interval:>6d}s  trust={s.trust}{flag}")
+    print(f"\n{len(specs)} sources")
+    return 0
+
+
+def cmd_sources_validate(args: argparse.Namespace) -> int:
+    from .http import Fetcher
+
+    specs = load_sources()
+    if args.category:
+        specs = [s for s in specs if s.category == args.category]
+    if args.limit:
+        specs = specs[: args.limit]
+    if args.no_fetch:
+        print(f"Parsed {len(specs)} sources (no fetch).")
+        return 0
+
+    async def _run() -> int:
+        sem = asyncio.Semaphore(args.concurrency)
+        results: list[tuple[str, str, str]] = []
+        async with Fetcher() as fetcher:
+            async def check(spec) -> None:
+                if spec.is_template:
+                    results.append((spec.id, "skip", "template url"))
+                    return
+                async with sem:
+                    r = await fetcher.fetch(spec.url, method="HEAD" if args.head else "GET")
+                if r.error:
+                    results.append((spec.id, "ERR", r.error))
+                elif r.status in (200, 204, 304):
+                    results.append((spec.id, "OK", f"HTTP {r.status} ({len(r.content)}B)"))
+                else:
+                    results.append((spec.id, "WARN", f"HTTP {r.status} -> {r.final_url}"))
+
+            await asyncio.gather(*(check(s) for s in specs))
+
+        bad = 0
+        for sid, state, msg in sorted(results):
+            if state == "ERR":
+                bad += 1
+            print(f"{state:5s} {sid:28s} {msg}")
+        print(f"\n{len(results)} checked, {bad} errored.")
+        return 0
+
+    return asyncio.run(_run())
+
+
+def cmd_sources_add(args: argparse.Namespace) -> int:
+    """Detect method/feed for a URL and append a YAML line."""
+    import httpx
+
+    url = args.url
+    headers = {"User-Agent": get_settings().user_agent}
+    method = "html"
+    try:
+        resp = httpx.get(url, headers=headers, timeout=20, follow_redirects=True)
+        ctype = resp.headers.get("content-type", "").lower()
+        body = resp.text[:200_000]
+        if "application/json" in ctype:
+            method = "api"
+        elif "xml" in ctype or "<rss" in body[:500].lower() or "<feed" in body[:500].lower():
+            method = "rss"
+        else:
+            from selectolax.parser import HTMLParser
+
+            tree = HTMLParser(body)
+            link = tree.css_first('link[rel="alternate"]')
+            if link is not None:
+                type_ = (link.attributes.get("type") or "").lower()
+                href = link.attributes.get("href")
+                if href and ("rss" in type_ or "atom" in type_ or "xml" in type_):
+                    method = "rss"
+                    print(f"Discovered feed: {href}")
+        status = resp.status_code
+    except Exception as exc:
+        print(f"Could not probe {url}: {exc}", file=sys.stderr)
+        status = 0
+
+    src_id = args.id or _slug_id(url)
+    line = (
+        f'  - {{id: {src_id}, url: "{url}", method: {method}, '
+        f"interval: {args.interval}, trust: {args.trust}}}"
+    )
+    cat = args.category or "hubs"
+    print(f"# probed HTTP {status}; detected method={method}")
+    print(f"# append under '{cat}:' in sources.yaml:\n{line}")
+    if args.write:
+        path = Path(get_settings().sources_file)
+        text = path.read_text(encoding="utf-8")
+        marker = f"{cat}:\n"
+        if marker not in text:
+            print(f"category {cat!r} not found in {path}", file=sys.stderr)
+            return 1
+        idx = text.index(marker) + len(marker)
+        text = text[:idx] + line + "\n" + text[idx:]
+        path.write_text(text, encoding="utf-8")
+        print(f"written to {path}")
+    return 0
+
+
+def _slug_id(url: str) -> str:
+    from urllib.parse import urlsplit
+
+    host = urlsplit(url).netloc.replace("www.", "").split(".")[0]
+    return f"{host}_{abs(hash(url)) % 10**6:06d}"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="llmradar", description="LLM Radar CLI")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("init-db", help="create tables and sync sources.yaml").set_defaults(func=cmd_init_db)
+
+    ing = sub.add_parser("ingest", help="run ingesters")
+    ing_sub = ing.add_subparsers(dest="target", required=True)
+    orx = ing_sub.add_parser("openrouter", help="ingest OpenRouter models + endpoints")
+    orx.add_argument("--no-endpoints", action="store_true", help="skip per-provider endpoints")
+    orx.add_argument("--endpoint-budget", type=int, default=None, help="max models to fetch endpoints for")
+    orx.add_argument("--force", action="store_true", help="ignore content-hash/ETag short-circuit")
+    orx.set_defaults(func=cmd_ingest_openrouter)
+
+    src = sub.add_parser("sources", help="manage sources.yaml")
+    src_sub = src.add_subparsers(dest="action", required=True)
+
+    sl = src_sub.add_parser("list")
+    sl.add_argument("--category")
+    sl.set_defaults(func=cmd_sources_list)
+
+    sv = src_sub.add_parser("validate")
+    sv.add_argument("--category")
+    sv.add_argument("--limit", type=int)
+    sv.add_argument("--concurrency", type=int, default=8)
+    sv.add_argument("--head", action="store_true", help="use HEAD instead of GET")
+    sv.add_argument("--no-fetch", action="store_true", help="only parse the YAML")
+    sv.set_defaults(func=cmd_sources_validate)
+
+    sa = src_sub.add_parser("add", help="detect method for a URL and print/append a source line")
+    sa.add_argument("url")
+    sa.add_argument("--id")
+    sa.add_argument("--category", default="hubs")
+    sa.add_argument("--interval", type=int, default=900)
+    sa.add_argument("--trust", type=int, default=5)
+    sa.add_argument("--write", action="store_true", help="append to sources.yaml")
+    sa.set_defaults(func=cmd_sources_add)
+
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    setup_logging()
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

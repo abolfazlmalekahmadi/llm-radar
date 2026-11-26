@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Env / secrets
+.env
+*.local
+
+# Data
+*.db
+*.sqlite
+*.sqlite3
+/data/
+
+# Node / web
+node_modules/
+web/.next/
+web/out/
+web/dist/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

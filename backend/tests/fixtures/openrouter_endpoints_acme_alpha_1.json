@@ -1,0 +1,71 @@
+{
+  "data": {
+    "id": "acme/alpha-1",
+    "name": "Acme: Alpha 1",
+    "created": 1767225600,
+    "description": "A frontier text model used in tests.",
+    "architecture": {
+      "modality": "text->text",
+      "input_modalities": ["text"],
+      "output_modalities": ["text"],
+      "tokenizer": "Test",
+      "instruct_type": null
+    },
+    "endpoints": [
+      {
+        "name": "Wafer | acme/alpha-1-20260101",
+        "model_id": "acme/alpha-1",
+        "model_name": "Acme: Alpha 1",
+        "context_length": 128000,
+        "pricing": {"prompt": "0.0000005", "completion": "0.0000015", "input_cache_read": "0.00000005", "discount": 0.25},
+        "provider_name": "Wafer",
+        "tag": "wafer/us",
+        "service_tier": "priority",
+        "quantization": "fp8",
+        "max_completion_tokens": 8192,
+        "max_prompt_tokens": null,
+        "supported_parameters": ["tools", "reasoning", "temperature"],
+        "supports_tool_choice": {"none": true, "auto": true, "required": true, "function": true},
+        "status": 0,
+        "uptime_last_5m": 100,
+        "uptime_last_30m": 99.5,
+        "uptime_last_1d": 99.1,
+        "supports_implicit_caching": true,
+        "native_tools": {},
+        "supports_voice_cloning": false,
+        "supports_multiple_audio_references": false,
+        "supports_image_reference": false,
+        "supports_diarization": false,
+        "latency_last_30m": null,
+        "throughput_last_30m": 88.4
+      },
+      {
+        "name": "Basalt | acme/alpha-1-20260101",
+        "model_id": "acme/alpha-1",
+        "model_name": "Acme: Alpha 1",
+        "context_length": 128000,
+        "pricing": {"prompt": "0.000001", "completion": "0.000002", "input_cache_read": "0.0000001", "discount": 0},
+        "provider_name": "Basalt",
+        "tag": "basalt",
+        "service_tier": null,
+        "quantization": "unknown",
+        "max_completion_tokens": 4096,
+        "max_prompt_tokens": null,
+        "supported_parameters": ["temperature"],
+        "supports_tool_choice": {"none": true, "auto": false, "required": false, "function": false},
+        "status": 0,
+        "uptime_last_5m": 97,
+        "uptime_last_30m": 96.2,
+        "uptime_last_1d": 95.0,
+        "supports_implicit_caching": false,
+        "native_tools": {},
+        "supports_voice_cloning": false,
+        "supports_multiple_audio_references": false,
+        "supports_image_reference": false,
+        "supports_diarization": false,
+        "latency_last_30m": 1.2,
+        "throughput_last_30m": 40.0
+      }
+    ]
+  }
+}

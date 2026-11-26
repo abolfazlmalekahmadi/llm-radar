@@ -1,0 +1,136 @@
+# ---------------------------------------------------------------------------
+# LLM Radar — source registry
+# Every crawler target lives here. Add a source by editing this file only;
+# `python -m llmradar.cli sources validate` re-checks the URLs, and
+# `python -m llmradar.cli sources add <url>` detects method/feed automatically.
+#
+# method:   api | rss | sitemap | html | headless
+# interval: seconds between fetches
+# trust:    1..10  (>=9 counts as an "official/authoritative" source)
+# note:     free-form, shown in the UI
+# ---------------------------------------------------------------------------
+
+hubs:
+  - {id: openrouter_models, url: "https://openrouter.ai/api/v1/models", method: api, interval: 180, trust: 10}
+  - {id: openrouter_endpoints, url: "https://openrouter.ai/api/v1/models/{author}/{slug}/endpoints", method: api, interval: 900, trust: 10, note: "per-model"}
+  - {id: openrouter_rankings, url: "https://openrouter.ai/rankings", method: headless, interval: 1800, trust: 8}
+  - {id: openrouter_announcements, url: "https://openrouter.ai/announcements", method: html, interval: 600, trust: 9}
+  - {id: hf_new_models, url: "https://huggingface.co/api/models?sort=createdAt&direction=-1&limit=100", method: api, interval: 300, trust: 8}
+  - {id: hf_trending, url: "https://huggingface.co/api/models?sort=trendingScore&limit=50", method: api, interval: 900, trust: 7}
+  - {id: hf_daily_papers, url: "https://huggingface.co/api/daily_papers", method: api, interval: 1800, trust: 7}
+  - {id: hf_blog, url: "https://huggingface.co/blog/feed.xml", method: rss, interval: 900, trust: 8}
+  - {id: ollama_library, url: "https://ollama.com/search?o=newest", method: html, interval: 900, trust: 8}
+  - {id: models_dev, url: "https://models.dev/api.json", method: api, interval: 3600, trust: 7}
+  - {id: litellm_prices, url: "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json", method: api, interval: 3600, trust: 7}
+  - {id: modelscope, url: "https://modelscope.cn/models", method: headless, interval: 1800, trust: 6}
+  - {id: together_models, url: "https://api.together.xyz/v1/models", method: api, interval: 1800, trust: 7, note: "ممکن است کلید بخواهد"}
+  - {id: replicate_explore, url: "https://replicate.com/explore", method: html, interval: 3600, trust: 5}
+
+official:
+  - {id: openai_news, url: "https://openai.com/news/rss.xml", method: rss, interval: 120, trust: 10}
+  - {id: openai_changelog, url: "https://platform.openai.com/docs/changelog", method: headless, interval: 600, trust: 10}
+  - {id: openai_models_docs, url: "https://platform.openai.com/docs/models", method: headless, interval: 900, trust: 10}
+  - {id: anthropic_news, url: "https://www.anthropic.com/news", method: html, interval: 120, trust: 10}
+  - {id: anthropic_release_notes, url: "https://docs.claude.com/en/release-notes/overview", method: html, interval: 600, trust: 10}
+  - {id: anthropic_models_docs, url: "https://docs.claude.com/en/docs/about-claude/models/overview", method: html, interval: 900, trust: 10}
+  - {id: google_ai_blog, url: "https://blog.google/technology/ai/rss/", method: rss, interval: 180, trust: 10}
+  - {id: deepmind_blog, url: "https://deepmind.google/discover/blog/", method: html, interval: 300, trust: 10}
+  - {id: gemini_api_changelog, url: "https://ai.google.dev/gemini-api/docs/changelog", method: html, interval: 600, trust: 10}
+  - {id: gemini_models_docs, url: "https://ai.google.dev/gemini-api/docs/models", method: html, interval: 900, trust: 10}
+  - {id: meta_ai_blog, url: "https://ai.meta.com/blog/", method: html, interval: 300, trust: 10}
+  - {id: llama_site, url: "https://www.llama.com/", method: html, interval: 1800, trust: 9}
+  - {id: mistral_news, url: "https://mistral.ai/news", method: html, interval: 180, trust: 10}
+  - {id: mistral_changelog, url: "https://docs.mistral.ai/getting-started/changelog/", method: html, interval: 600, trust: 10}
+  - {id: xai_news, url: "https://x.ai/news", method: html, interval: 180, trust: 10}
+  - {id: xai_release_notes, url: "https://docs.x.ai/docs/release-notes", method: html, interval: 600, trust: 10}
+  - {id: deepseek_news, url: "https://api-docs.deepseek.com/news/news250120", method: html, interval: 300, trust: 10, note: "از صفحه‌ی index اخبار، لینک‌های جدید را کشف کن"}
+  - {id: deepseek_hf, url: "https://huggingface.co/api/models?author=deepseek-ai&sort=createdAt&limit=20", method: api, interval: 300, trust: 10}
+  - {id: qwen_blog, url: "https://qwenlm.github.io/blog/index.xml", method: rss, interval: 300, trust: 10}
+  - {id: qwen_hf, url: "https://huggingface.co/api/models?author=Qwen&sort=createdAt&limit=20", method: api, interval: 300, trust: 10}
+  - {id: moonshot_hf, url: "https://huggingface.co/api/models?author=moonshotai&sort=createdAt&limit=20", method: api, interval: 600, trust: 10}
+  - {id: moonshot_platform, url: "https://platform.moonshot.ai/blog", method: html, interval: 900, trust: 9}
+  - {id: zai_blog, url: "https://z.ai/blog", method: html, interval: 600, trust: 10}
+  - {id: zai_docs, url: "https://docs.z.ai/release-notes/new-released", method: html, interval: 900, trust: 10}
+  - {id: zai_hf, url: "https://huggingface.co/api/models?author=zai-org&sort=createdAt&limit=20", method: api, interval: 600, trust: 10}
+  - {id: minimax_news, url: "https://www.minimax.io/news", method: html, interval: 600, trust: 10}
+  - {id: cohere_blog, url: "https://cohere.com/blog", method: html, interval: 900, trust: 9}
+  - {id: cohere_changelog, url: "https://docs.cohere.com/changelog", method: html, interval: 900, trust: 9}
+  - {id: nvidia_dev_blog, url: "https://developer.nvidia.com/blog/feed", method: rss, interval: 900, trust: 8}
+  - {id: nvidia_hf, url: "https://huggingface.co/api/models?author=nvidia&sort=createdAt&limit=20", method: api, interval: 900, trust: 9}
+  - {id: microsoft_ai, url: "https://microsoft.ai/news/", method: html, interval: 900, trust: 9}
+  - {id: microsoft_research, url: "https://www.microsoft.com/en-us/research/feed/", method: rss, interval: 1800, trust: 8}
+  - {id: aws_news_blog, url: "https://aws.amazon.com/blogs/aws/feed/", method: rss, interval: 900, trust: 9, note: "Amazon Nova / Bedrock"}
+  - {id: ai2_blog, url: "https://allenai.org/blog", method: html, interval: 1800, trust: 9}
+  - {id: ai21_blog, url: "https://www.ai21.com/blog", method: html, interval: 1800, trust: 8}
+  - {id: apple_ml, url: "https://machinelearning.apple.com/rss.xml", method: rss, interval: 3600, trust: 8}
+  - {id: ibm_granite, url: "https://huggingface.co/api/models?author=ibm-granite&sort=createdAt&limit=20", method: api, interval: 1800, trust: 9}
+  - {id: tencent_hf, url: "https://huggingface.co/api/models?author=tencent&sort=createdAt&limit=20", method: api, interval: 900, trust: 9}
+  - {id: baidu_hf, url: "https://huggingface.co/api/models?author=baidu&sort=createdAt&limit=20", method: api, interval: 1800, trust: 9}
+  - {id: bytedance_seed, url: "https://seed.bytedance.com/en/blog", method: html, interval: 1800, trust: 9}
+  - {id: stepfun_hf, url: "https://huggingface.co/api/models?author=stepfun-ai&sort=createdAt&limit=20", method: api, interval: 1800, trust: 8}
+  - {id: perplexity_blog, url: "https://www.perplexity.ai/hub", method: html, interval: 1800, trust: 8}
+
+leaderboards:
+  - {id: llm_stats_leaderboard, url: "https://llm-stats.com/leaderboards/llm-leaderboard", method: headless, interval: 600, trust: 8}
+  - {id: llm_stats_news, url: "https://llm-stats.com/news", method: headless, interval: 600, trust: 8}
+  - {id: llm_stats_benchmarks, url: "https://llm-stats.com/benchmarks", method: headless, interval: 1800, trust: 8}
+  - {id: artificial_analysis, url: "https://artificialanalysis.ai/leaderboards/models", method: headless, interval: 900, trust: 9}
+  - {id: artificial_analysis_providers, url: "https://artificialanalysis.ai/leaderboards/providers", method: headless, interval: 1800, trust: 9}
+  - {id: lmarena, url: "https://lmarena.ai/leaderboard", method: headless, interval: 900, trust: 9}
+  - {id: livebench, url: "https://livebench.ai/", method: headless, interval: 1800, trust: 8}
+  - {id: vellum, url: "https://www.vellum.ai/llm-leaderboard", method: headless, interval: 1800, trust: 7, note: "ممکن است stale باشد؛ تاریخ آخرین آپدیت را چک کن"}
+  - {id: epoch_benchmarks, url: "https://epoch.ai/benchmarks", method: headless, interval: 3600, trust: 9}
+  - {id: epoch_models_data, url: "https://epoch.ai/data/ai-models", method: html, interval: 21600, trust: 9}
+  - {id: scale_seal, url: "https://scale.com/leaderboard", method: headless, interval: 3600, trust: 8}
+  - {id: aider, url: "https://aider.chat/docs/leaderboards/", method: html, interval: 3600, trust: 8}
+  - {id: swebench, url: "https://www.swebench.com/", method: headless, interval: 3600, trust: 8}
+  - {id: arc_prize, url: "https://arcprize.org/leaderboard", method: headless, interval: 3600, trust: 8}
+  - {id: bfcl, url: "https://gorilla.cs.berkeley.edu/leaderboard.html", method: headless, interval: 7200, trust: 8}
+  - {id: hle, url: "https://lastexam.ai/", method: headless, interval: 7200, trust: 8}
+  - {id: simplebench, url: "https://simple-bench.com/", method: html, interval: 7200, trust: 7}
+  - {id: opencompass, url: "https://rank.opencompass.org.cn/home", method: headless, interval: 7200, trust: 7}
+  - {id: superclue, url: "https://www.superclueai.com/", method: headless, interval: 7200, trust: 6}
+  - {id: convex_leaderboard, url: "https://www.convex.dev/llm-leaderboard", method: headless, interval: 7200, trust: 6}
+  - {id: bigcodebench, url: "https://bigcode-bench.github.io/", method: html, interval: 7200, trust: 7}
+  - {id: evalplus, url: "https://evalplus.github.io/leaderboard.html", method: html, interval: 7200, trust: 7}
+  - {id: mteb, url: "https://huggingface.co/spaces/mteb/leaderboard", method: headless, interval: 21600, trust: 7}
+  - {id: hf_all_bench, url: "https://huggingface.co/spaces/FINAL-Bench/all-bench-leaderboard", method: headless, interval: 21600, trust: 5}
+  - {id: ai_benchmark_digest, url: "https://buttondown.com/doroshenko/rss", method: rss, interval: 3600, trust: 6}
+  # آرشیو‌شده، کراول نکن: huggingface.co/spaces/open-llm-leaderboard
+
+news:
+  - {id: the_decoder, url: "https://the-decoder.com/feed/", method: rss, interval: 300, trust: 7}
+  - {id: marktechpost, url: "https://www.marktechpost.com/feed/", method: rss, interval: 600, trust: 6}
+  - {id: venturebeat_ai, url: "https://venturebeat.com/category/ai/feed/", method: rss, interval: 600, trust: 7}
+  - {id: techcrunch_ai, url: "https://techcrunch.com/category/artificial-intelligence/feed/", method: rss, interval: 600, trust: 7}
+  - {id: verge_ai, url: "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", method: rss, interval: 600, trust: 7}
+  - {id: ars_ai, url: "https://arstechnica.com/ai/feed/", method: rss, interval: 900, trust: 7}
+  - {id: wired_ai, url: "https://www.wired.com/feed/tag/ai/latest/rss", method: rss, interval: 1800, trust: 6}
+  - {id: mit_tr_ai, url: "https://www.technologyreview.com/topic/artificial-intelligence/feed", method: rss, interval: 1800, trust: 7}
+  - {id: smol_news, url: "https://news.smol.ai/rss.xml", method: rss, interval: 1800, trust: 7}
+  - {id: simon_willison, url: "https://simonwillison.net/atom/everything/", method: rss, interval: 900, trust: 8}
+  - {id: import_ai, url: "https://importai.substack.com/feed", method: rss, interval: 3600, trust: 7}
+  - {id: latent_space, url: "https://www.latent.space/feed", method: rss, interval: 3600, trust: 7}
+  - {id: interconnects, url: "https://www.interconnects.ai/feed", method: rss, interval: 3600, trust: 7}
+  - {id: the_batch, url: "https://www.deeplearning.ai/the-batch/", method: html, interval: 7200, trust: 7}
+  - {id: tldr_ai, url: "https://tldr.tech/ai", method: html, interval: 3600, trust: 6}
+  - {id: bens_bites, url: "https://www.bensbites.com/", method: html, interval: 7200, trust: 5}
+  - {id: jiqizhixin, url: "https://www.jiqizhixin.com/rss", method: rss, interval: 1800, trust: 6, note: "منبع چینی؛ خبر مدل‌های چینی را زودتر می‌دهد"}
+  - {id: qbitai, url: "https://www.qbitai.com/feed", method: rss, interval: 1800, trust: 6}
+
+community:
+  - {id: hn_llm, url: "https://hn.algolia.com/api/v1/search_by_date?query=LLM&tags=story&hitsPerPage=50", method: api, interval: 300, trust: 5}
+  - {id: hn_model_release, url: "https://hn.algolia.com/api/v1/search_by_date?query=model%20release&tags=story", method: api, interval: 300, trust: 5}
+  - {id: reddit_localllama, url: "https://www.reddit.com/r/LocalLLaMA/new/.rss", method: rss, interval: 300, trust: 5}
+  - {id: reddit_openai, url: "https://www.reddit.com/r/OpenAI/new/.rss", method: rss, interval: 600, trust: 4}
+  - {id: reddit_claudeai, url: "https://www.reddit.com/r/ClaudeAI/new/.rss", method: rss, interval: 600, trust: 4}
+  - {id: reddit_bard, url: "https://www.reddit.com/r/Bard/new/.rss", method: rss, interval: 600, trust: 4}
+  - {id: reddit_singularity, url: "https://www.reddit.com/r/singularity/new/.rss", method: rss, interval: 600, trust: 3}
+  - {id: reddit_ml, url: "https://www.reddit.com/r/MachineLearning/new/.rss", method: rss, interval: 900, trust: 5}
+  - {id: arxiv_cl, url: "http://export.arxiv.org/api/query?search_query=cat:cs.CL&sortBy=submittedDate&max_results=50", method: api, interval: 3600, trust: 6}
+  - {id: arxiv_lg, url: "http://export.arxiv.org/api/query?search_query=cat:cs.LG&sortBy=submittedDate&max_results=50", method: api, interval: 3600, trust: 6}
+  - {id: gh_llamacpp, url: "https://github.com/ggml-org/llama.cpp/releases.atom", method: rss, interval: 900, trust: 7}
+  - {id: gh_vllm, url: "https://github.com/vllm-project/vllm/releases.atom", method: rss, interval: 1800, trust: 7}
+  - {id: gh_ollama, url: "https://github.com/ollama/ollama/releases.atom", method: rss, interval: 900, trust: 7}
+  - {id: gh_transformers, url: "https://github.com/huggingface/transformers/releases.atom", method: rss, interval: 1800, trust: 7, note: "پشتیبانی معماری مدل جدید معمولاً اینجا زود دیده می‌شود"}
+  # X/Twitter: فقط در صورت داشتن API رسمی. اسکرپ نکن.
