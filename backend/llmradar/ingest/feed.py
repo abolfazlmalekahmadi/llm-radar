@@ -90,6 +90,9 @@ class FeedIngestor:
             if limit is not None and report.sources_run >= limit:
                 break
             await self._run_source(spec, report)
+            # Commit per source: keeps SQLite write transactions short so the API
+            # and other ingest jobs are never locked out for a whole pass.
+            self.session.commit()
         self.session.flush()
         log.info("feeds: %s", report.as_dict())
         return report
