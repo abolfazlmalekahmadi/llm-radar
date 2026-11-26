@@ -5,6 +5,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     DateTime,
     Float,
@@ -304,3 +305,52 @@ class Subscriber(Base):
     filters: Mapped[dict[str, Any] | None] = mapped_column(JsonType, nullable=True)
     quiet_hours: Mapped[dict[str, Any] | None] = mapped_column(JsonType, nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Leaderboards (llm-stats and friends — spec §3 leaderboards)
+# ---------------------------------------------------------------------------
+
+
+class LeaderboardEntry(Base):
+    """One model's row on a leaderboard snapshot (e.g. llm-stats)."""
+
+    __tablename__ = "leaderboard_entries"
+    __table_args__ = (
+        UniqueConstraint("source_id", "model_key", name="uq_lb_source_model"),
+        Index("ix_lb_rank", "source_id", "rank_overall"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    source_id: Mapped[str] = mapped_column(String(120), index=True)
+    model_key: Mapped[str] = mapped_column(String(300))  # canonical_model_id / model_id / name
+    name: Mapped[str] = mapped_column(String(300), index=True)
+    organization: Mapped[str | None] = mapped_column(String(200), index=True)
+    organization_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    organization_country: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    license: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    is_open_weight: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    params: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    training_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    context: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    release_date: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    announcement_date: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    multimodal: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    is_moe: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    knowledge_cutoff: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    input_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    output_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    throughput: Mapped[float | None] = mapped_column(Float, nullable=True)
+    latency: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    scores: Mapped[dict[str, Any] | None] = mapped_column(JsonType, nullable=True)
+    indices: Mapped[dict[str, Any] | None] = mapped_column(JsonType, nullable=True)
+    index_general: Mapped[float | None] = mapped_column(Float, nullable=True, index=True)
+
+    rank_overall: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    prev_rank_overall: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    rank_updated_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    first_seen_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    snapshot_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    raw_payload: Mapped[dict[str, Any] | None] = mapped_column(JsonType, nullable=True)

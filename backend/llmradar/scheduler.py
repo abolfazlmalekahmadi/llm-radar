@@ -9,6 +9,7 @@ from . import events as event_engine
 from .db import Base, get_sessionmaker, make_engine, make_sessionmaker, session_scope
 from .http import Fetcher
 from .ingest.feed import FeedIngestor
+from .ingest.lmstats import LmStatsIngestor
 from .ingest.openrouter import OpenRouterIngestor, sync_sources
 from .logging_setup import get_logger, setup_logging
 from .sources import load_sources
@@ -18,6 +19,7 @@ log = get_logger("llmradar.scheduler")
 MODELS_JOB = "openrouter_models"
 ENDPOINTS_JOB = "openrouter_endpoints"
 FEEDS_JOB = "feeds_hourly"
+LEADERBOARD_JOB = "llm_stats_leaderboard"
 
 # Only one ingest writer at a time — SQLite (local dev) locks on concurrent writes.
 _LOCK = asyncio.Lock()
@@ -58,6 +60,15 @@ async def job_feeds() -> None:
 job_feeds_hourly = job_feeds
 
 
+async def job_leaderboards() -> None:
+    async with _LOCK:
+        sessionmaker = get_sessionmaker()
+        async with Fetcher() as fetcher:
+            with sessionmaker() as session:
+                report = await LmStatsIngestor(session, fetcher=fetcher).ingest()
+                log.info("llm-stats: %s", report.as_dict())
+
+
 class Runner:
     def __init__(self) -> None:
         engine = make_engine()
@@ -78,6 +89,9 @@ class Runner:
         # The hourly self-update the product promises: models + news every hour.
         self.scheduler.add_job(job_feeds, IntervalTrigger(seconds=3600),
                                id=FEEDS_JOB, max_instances=1, coalesce=True)
+        lb_iv = specs[LEADERBOARD_JOB].interval if LEADERBOARD_JOB in specs else 600
+        self.scheduler.add_job(job_leaderboards, IntervalTrigger(seconds=lb_iv),
+                               id=LEADERBOARD_JOB, max_instances=1, coalesce=True)
 
     async def serve(self) -> None:
         self.register()

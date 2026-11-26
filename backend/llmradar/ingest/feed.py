@@ -22,6 +22,7 @@ from ..http import Fetcher
 from ..logging_setup import get_logger
 from ..models import FetchRun, RawItem, Source
 from ..normalize import now_utc
+from ..quality import is_junk_hf_model, is_junk_text
 from ..sources import SourceSpec, load_sources
 
 log = get_logger("llmradar.ingest.feed")
@@ -144,6 +145,8 @@ class FeedIngestor:
         report.items_found += len(items)
         seen: set[tuple[str, str]] = set()
         for it in items:
+            if is_junk_text(it.title):
+                continue
             ext = (it.external_id or it.url or it.title or "")[:400]
             chash = sha256_hex(f"{ext}|{it.url}|{it.title}|{it.summary}")
             if (ext, chash) in seen:
@@ -216,6 +219,8 @@ class FeedIngestor:
     def _parse_hf_models(self, data: Any) -> list[_Item]:
         out: list[_Item] = []
         for m in (data if isinstance(data, list) else [])[:100]:
+            if is_junk_hf_model(m):
+                continue
             mid = m.get("id") or m.get("modelId")
             if not mid:
                 continue

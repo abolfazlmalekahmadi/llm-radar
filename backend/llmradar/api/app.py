@@ -16,8 +16,9 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db import get_db, get_sessionmaker
+from ..families import family_of
 from ..logging_setup import get_logger, setup_logging
-from ..models import Event, Model, ModelEndpoint, ModelHistory, RawItem, Source
+from ..models import Event, LeaderboardEntry, Model, ModelEndpoint, ModelHistory, RawItem, Source
 from ..normalize import price_table_per_million
 from .docs_limits import FREE_TIER_NOTE
 
@@ -185,6 +186,12 @@ def stats(session: Session = Depends(get_db)) -> dict[str, Any]:
             select(func.count()).select_from(Event).where(Event.severity == "CRITICAL")
         ) or 0,
         "sources": session.scalar(select(func.count()).select_from(Source)) or 0,
+        "leaderboard_entries": session.scalar(
+            select(func.count()).select_from(LeaderboardEntry)
+        ) or 0,
+        "open_weight_models": session.scalar(
+            select(func.count()).select_from(LeaderboardEntry).where(LeaderboardEntry.is_open_weight.is_(True))
+        ) or 0,
         "unhealthy_sources": session.scalar(
             select(func.count()).select_from(Source).where(Source.healthy.is_(False))
         ) or 0,
@@ -247,15 +254,18 @@ def radar(session: Session = Depends(get_db), limit: int = Query(400, ge=1, le=1
     items = []
     for m in rows:
         pm = m.pricing_per_million or {}
+        fam, color = family_of(m.provider)
         items.append({
             "id": m.id, "name": m.canonical_name, "provider": m.provider,
+            "family": fam, "family_color": color,
             "context_length": m.context_length, "created": _iso(m.created),
             "prompt": pm.get("prompt"), "completion": pm.get("completion"),
             "is_free": m.is_free, "is_open_weight": m.is_open_weight,
             "score": _elo(m), "modality": m.modality,
         })
     providers = sorted({i["provider"] for i in items if i["provider"]})
-    return {"count": len(items), "providers": providers, "items": items}
+    families = sorted({i["family"] for i in items})
+    return {"count": len(items), "providers": providers, "families": families, "items": items}
 
 
 @app.get("/api/v1/ticker")
@@ -375,6 +385,113 @@ def list_sources(session: Session = Depends(get_db)) -> dict[str, Any]:
                 "last_success_at": _iso(s.last_success_at), "last_error": s.last_error, "note": s.note,
             }
             for s in rows
+        ],
+    }
+
+
+@app.get("/api/v1/leaderboard")
+def leaderboard(
+    session: Session = Depends(get_db),
+    source_id: str = "llm_stats_leaderboard",
+    open_weight: bool | None = None,
+    organization: str | None = None,
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+) -> dict[str, Any]:
+    stmt = select(LeaderboardEntry).where(LeaderboardEntry.source_id == source_id)
+    if open_weight is not None:
+        stmt = stmt.where(LeaderboardEntry.is_open_weight.is_(open_weight))
+    if organization:
+        stmt = stmt.where(func.lower(LeaderboardEntry.organization).like(f"%{organization.lower()}%"))
+    total = session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    rows = session.scalars(
+        stmt.order_by(LeaderboardEntry.index_general.desc()).limit(limit).offset(offset)
+    ).all()
+    return {
+        "total": total,
+        "count": len(rows),
+        "items": [
+            {
+                "model_key": e.model_key, "name": e.name, "organization": e.organization,
+                "license": e.license, "is_open_weight": e.is_open_weight, "params": e.params,
+                "context": e.context, "release_date": e.release_date,
+                "input_price": e.input_price, "output_price": e.output_price,
+                "throughput": e.throughput, "latency": e.latency,
+                "index_general": e.index_general, "rank_overall": e.rank_overall,
+                "prev_rank_overall": e.prev_rank_overall,
+                "scores": e.scores, "indices": e.indices,
+                "family": family_of(e.organization)[0], "family_color": family_of(e.organization)[1],
+                "snapshot_at": _iso(e.snapshot_at),
+            }
+            for e in rows
+        ],
+    }
+
+
+@app.get("/api/v1/leaderboard/summary")
+def leaderboard_summary(session: Session = Depends(get_db),
+                        source_id: str = "llm_stats_leaderboard") -> dict[str, Any]:
+    total = session.scalar(
+        select(func.count()).select_from(LeaderboardEntry).where(LeaderboardEntry.source_id == source_id)
+    ) or 0
+    ow = session.scalar(
+        select(func.count()).select_from(LeaderboardEntry).where(
+            LeaderboardEntry.source_id == source_id, LeaderboardEntry.is_open_weight.is_(True)
+        )
+    ) or 0
+    top = session.scalars(
+        select(LeaderboardEntry).where(LeaderboardEntry.source_id == source_id)
+        .order_by(LeaderboardEntry.index_general.desc()).limit(10)
+    ).all()
+    top_open = session.scalars(
+        select(LeaderboardEntry).where(
+            LeaderboardEntry.source_id == source_id, LeaderboardEntry.is_open_weight.is_(True)
+        ).order_by(LeaderboardEntry.index_general.desc()).limit(10)
+    ).all()
+
+    def brief(e: LeaderboardEntry) -> dict[str, Any]:
+        return {"name": e.name, "organization": e.organization, "license": e.license,
+                "index_general": e.index_general, "params": e.params}
+
+    return {"total": total, "open_weight": ow,
+            "top_overall": [brief(e) for e in top], "top_open_weight": [brief(e) for e in top_open]}
+
+
+@app.get("/api/v1/whats-new")
+def whats_new(session: Session = Depends(get_db), hours: int = Query(48, ge=1, le=8760)) -> dict[str, Any]:
+    """The 'تازه‌ها' strip: recently released models + recent open-weight board rows."""
+    now = dt.datetime.now(dt.timezone.utc)
+    cut = now - dt.timedelta(hours=hours)
+    rows = session.scalars(
+        select(Model).where(Model.active.is_(True), Model.created >= cut).order_by(Model.created.desc()).limit(50)
+    ).all()
+    models = []
+    for m in rows:
+        pm = m.pricing_per_million or {}
+        fam, color = family_of(m.provider)
+        models.append({
+            "id": m.id, "name": m.canonical_name, "provider": m.provider,
+            "family": fam, "family_color": color, "created": _iso(m.created),
+            "context_length": m.context_length, "prompt": pm.get("prompt"),
+            "completion": pm.get("completion"), "is_open_weight": m.is_open_weight, "is_free": m.is_free,
+        })
+    cut_date = (now - dt.timedelta(days=60)).date().isoformat()
+    board = session.scalars(
+        select(LeaderboardEntry).where(
+            LeaderboardEntry.is_open_weight.is_(True),
+            LeaderboardEntry.release_date.isnot(None),
+            LeaderboardEntry.release_date >= cut_date,
+        ).order_by(LeaderboardEntry.index_general.desc()).limit(20)
+    ).all()
+    return {
+        "window_hours": hours,
+        "count": len(models),
+        "models": models,
+        "open_weight_board": [
+            {"name": e.name, "organization": e.organization, "license": e.license,
+             "index_general": e.index_general, "release_date": e.release_date,
+             "family": family_of(e.organization)[0], "family_color": family_of(e.organization)[1]}
+            for e in board
         ],
     }
 

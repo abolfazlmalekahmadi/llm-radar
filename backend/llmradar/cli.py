@@ -71,6 +71,26 @@ def cmd_ingest_feeds(args: argparse.Namespace) -> int:
     return asyncio.run(_run())
 
 
+def cmd_ingest_leaderboards(args: argparse.Namespace) -> int:
+    from .http import Fetcher
+    from .ingest.lmstats import LmStatsIngestor
+
+    async def _run() -> int:
+        engine = make_engine()
+        Base.metadata.create_all(engine)
+        sm = make_sessionmaker(engine)
+        async with Fetcher() as fetcher:
+            with sm() as session:
+                sync_sources(session)
+                rep = await LmStatsIngestor(session, fetcher=fetcher).ingest(force=args.force)
+        import json
+
+        print(json.dumps(rep.as_dict(), indent=2, ensure_ascii=False))
+        return 0 if rep.status != "error" else 1
+
+    return asyncio.run(_run())
+
+
 def cmd_ingest_all(args: argparse.Namespace) -> int:
     from . import events as event_engine
     from .http import Fetcher
@@ -238,6 +258,10 @@ def build_parser() -> argparse.ArgumentParser:
     alp.add_argument("--no-endpoints", action="store_true")
     alp.add_argument("--endpoint-budget", type=int, default=None)
     alp.set_defaults(func=cmd_ingest_all)
+
+    lb = ing_sub.add_parser("leaderboards", help="ingest llm-stats leaderboard")
+    lb.add_argument("--force", action="store_true")
+    lb.set_defaults(func=cmd_ingest_leaderboards)
 
     src = sub.add_parser("sources", help="manage sources.yaml")
     src_sub = src.add_subparsers(dest="action", required=True)

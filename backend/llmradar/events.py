@@ -199,3 +199,73 @@ def generate_news_events(session: Session, raw_items: Iterable[RawItem]) -> list
 def is_bootstrapped(session: Session) -> bool:
     """True once the catalogue already had models before this run."""
     return (session.scalar(select(func.count()).select_from(Model)) or 0) > 0
+
+
+# Leaderboard orgs we treat as "famous" for signal purposes.
+KNOWN_ORGS = {
+    "openai", "anthropic", "google", "google deepmind", "meta", "deepseek",
+    "alibaba cloud / qwen team", "qwen", "mistral ai", "xai", "z.ai", "zhipu ai",
+    "moonshot ai", "minimax", "nvidia", "microsoft", "amazon", "cohere", "baidu",
+    "tencent", "bytedance", "inclusionai", "upstage", "ibm", "ai21 labs", "allenai",
+}
+
+
+def _org_known(org: str | None) -> bool:
+    return (org or "").strip().lower() in KNOWN_ORGS
+
+
+def generate_leaderboard_events(session: Session, changes: Iterable[dict[str, Any]]) -> list[Event]:
+    """Rank #1 change or a jump of >= 3 places (spec §5)."""
+    out: list[Event] = []
+    for c in changes:
+        prev, new = c.get("prev_rank"), c.get("new_rank")
+        if not prev or not new or prev == new:
+            continue
+        delta = prev - new
+        if new == 1 and prev != 1:
+            sev, title = "CRITICAL", f"صدر جدول لیدربورد: {c['name']}"
+        elif abs(delta) >= 3:
+            sev, title = "MAJOR", f"جهش رتبه: {c['name']}"
+        else:
+            continue
+        direction = "صعود" if delta > 0 else "نزول"
+        ev = _add(
+            session, type_="LEADERBOARD_SHIFT", severity=sev,
+            dedup_key=f"LEADERBOARD_SHIFT:{c['model_key']}:{new}", title=title,
+            summary_fa=f"{direction} از رتبهٔ {prev} به {new} · index {c.get('index_general')}",
+            payload={
+                "model_key": c["model_key"], "name": c["name"], "organization": c.get("organization"),
+                "prev_rank": prev, "new_rank": new, "index_general": c.get("index_general"),
+                "is_open_weight": c.get("is_open_weight"),
+            },
+            is_confirmed=True, trust=8, source_id="llm_stats_leaderboard",
+        )
+        if ev:
+            out.append(ev)
+    session.flush()
+    return out
+
+
+def generate_board_new_model_events(session: Session, entries: Iterable[dict[str, Any]]) -> list[Event]:
+    """A brand-new board row from a famous org or an open-weight drop → UNCONFIRMED signal."""
+    out: list[Event] = []
+    for e in entries:
+        if not (e.get("is_open_weight") or _org_known(e.get("organization"))):
+            continue
+        tag = "وزن‌باز" if e.get("is_open_weight") else "تجاری"
+        ev = _add(
+            session, type_="NEW_MODEL", severity="MAJOR",
+            dedup_key=f"NEW_MODEL_SIGNAL:{e['model_key']}",
+            title=f"سیگنال مدل جدید (لیدربورد): {e['name']}",
+            summary_fa=f"{tag} · {e.get('organization') or '?'} · index {e.get('index_general')}",
+            payload={
+                "model_key": e["model_key"], "name": e["name"], "organization": e.get("organization"),
+                "license": e.get("license"), "is_open_weight": e.get("is_open_weight"),
+                "index_general": e.get("index_general"), "unconfirmed": True, "from": "llm-stats",
+            },
+            is_confirmed=False, trust=8, source_id="llm_stats_leaderboard",
+        )
+        if ev:
+            out.append(ev)
+    session.flush()
+    return out
