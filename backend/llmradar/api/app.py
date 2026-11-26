@@ -482,7 +482,7 @@ def leaderboard_summary(session: Session = Depends(get_db),
 
 @app.get("/api/v1/whats-new")
 def whats_new(session: Session = Depends(get_db), hours: int = Query(48, ge=1, le=8760)) -> dict[str, Any]:
-    """The 'تازه‌ها' strip: recently released models + recent open-weight board rows."""
+    """The 'what's new' strip: recently released models + recent open-weight board rows."""
     now = dt.datetime.now(dt.timezone.utc)
     cut = now - dt.timedelta(hours=hours)
     rows = session.scalars(
