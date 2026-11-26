@@ -78,17 +78,17 @@ def _add(
     return ev
 
 
-def _model_summary_fa(m: Model) -> str:
+def _model_summary(m: Model) -> str:
     pm = m.pricing_per_million or {}
-    bits = [f"{m.provider} مدل «{m.canonical_name}» را عرضه کرد."]
+    bits = [f'{m.provider} released "{m.canonical_name}".']
     if m.context_length:
-        bits.append(f"context: {m.context_length:,} توکن".replace(",", "٬"))
+        bits.append(f"context: {m.context_length:,} tokens")
     if pm.get("prompt") is not None or pm.get("completion") is not None:
-        bits.append(f"قیمت ${pm.get('prompt', '?')} / ${pm.get('completion', '?')} به ازای ۱M توکن")
+        bits.append(f"pricing ${pm.get('prompt', '?')} / ${pm.get('completion', '?')} per 1M")
     caps = m.supported_parameters or []
     cap_words = [c for c in ("tools", "reasoning", "structured_outputs") if c in caps]
     if cap_words:
-        bits.append("قابلیتها: " + ", ".join(cap_words))
+        bits.append("capabilities: " + ", ".join(cap_words))
     return " ".join(bits)
 
 
@@ -114,7 +114,7 @@ def generate_new_model_events(session: Session, model_ids: Iterable[str], alert:
         }
         ev = _add(
             session, type_="NEW_MODEL", severity=sev, dedup_key=f"NEW_MODEL:{mid}", model_id=mid,
-            title=f"مدل جدید: {m.canonical_name}", summary_fa=_model_summary_fa(m), payload=payload,
+            title=f"New model: {m.canonical_name}", summary_en=_model_summary(m), payload=payload,
         )
         if ev:
             out.append(ev)
@@ -134,15 +134,15 @@ def generate_history_events(session: Session, history: Iterable[ModelHistory]) -
             sev = "MAJOR" if (pct is not None and abs(pct) >= 25) else "NORMAL"
             key = f"PRICE_CHANGE:{h.model_id}:{h.field}:{h.new_value}"
             fld = h.field.replace("pricing.", "")
-            direction = "افزایش" if (pct or 0) >= 0 else "کاهش"
+            direction = "up" if (pct or 0) >= 0 else "down"
             summary = (
-                f"{fld}: از ${h.old_value} به ${h.new_value} "
+                f"{fld}: ${h.old_value} → ${h.new_value} "
                 + (f"({direction} {abs(pct):.1f}%)" if pct is not None else "")
             )
             ev = _add(
                 session, type_="PRICE_CHANGE", severity=sev, dedup_key=key, model_id=h.model_id,
-                title=f"تغییر قیمت: {name}",
-                summary_fa=summary,
+                title=f"Price change: {name}",
+                summary_en=summary,
                 payload={"model_id": h.model_id, "field": h.field, "old": h.old_value, "new": h.new_value,
                          "percent": pct, "name": name, "provider": m.provider if m else None},
             )
@@ -152,8 +152,8 @@ def generate_history_events(session: Session, history: Iterable[ModelHistory]) -
             key = f"CONTEXT_CHANGE:{h.model_id}:{h.new_value}"
             ev = _add(
                 session, type_="CONTEXT_CHANGE", severity="NORMAL", dedup_key=key, model_id=h.model_id,
-                title=f"تغییر context: {name}",
-                summary_fa=f"از {h.old_value} به {h.new_value} توکن",
+                title=f"Context change: {name}",
+                summary_en=f"{h.old_value} → {h.new_value} tokens",
                 payload={"model_id": h.model_id, "old": h.old_value, "new": h.new_value, "name": name},
             )
             if ev:
@@ -161,8 +161,8 @@ def generate_history_events(session: Session, history: Iterable[ModelHistory]) -
         elif h.field == "active" and h.new_value is False:
             ev = _add(
                 session, type_="MODEL_REMOVED", severity="MAJOR", dedup_key=f"MODEL_REMOVED:{h.model_id}",
-                model_id=h.model_id, title=f"حذف مدل: {name}",
-                summary_fa="این مدل از کاتالوگ OpenRouter حذف شد.",
+                model_id=h.model_id, title=f"Model removed: {name}",
+                summary_en="Removed from the OpenRouter catalogue.",
                 payload={"model_id": h.model_id, "name": name},
             )
             if ev:
@@ -183,7 +183,7 @@ def generate_news_events(session: Session, raw_items: Iterable[RawItem]) -> list
             type_, sev = "NORMAL_NEWS", "NORMAL"
         key = f"NEWS:{ri.external_id or ri.content_hash}"
         ev = _add(
-            session, type_=type_, severity=sev, dedup_key=key, title=ri.title or "خبر",
+            session, type_=type_, severity=sev, dedup_key=key, title=ri.title or "News",
             summary_fa=(ri.summary or "")[:500] or None,
             payload={"url": ri.url, "source": ri.source_id,
                      "published_at": ri.published_at.isoformat() if ri.published_at else None},
@@ -223,16 +223,16 @@ def generate_leaderboard_events(session: Session, changes: Iterable[dict[str, An
             continue
         delta = prev - new
         if new == 1 and prev != 1:
-            sev, title = "CRITICAL", f"صدر جدول لیدربورد: {c['name']}"
+            sev, title = "CRITICAL", f"Leaderboard #1: {c['name']}"
         elif abs(delta) >= 3:
-            sev, title = "MAJOR", f"جهش رتبه: {c['name']}"
+            sev, title = "MAJOR", f"Ranking jump: {c['name']}"
         else:
             continue
-        direction = "صعود" if delta > 0 else "نزول"
+        direction = "up" if delta > 0 else "down"
         ev = _add(
             session, type_="LEADERBOARD_SHIFT", severity=sev,
             dedup_key=f"LEADERBOARD_SHIFT:{c['model_key']}:{new}", title=title,
-            summary_fa=f"{direction} از رتبهٔ {prev} به {new} · index {c.get('index_general')}",
+            summary_en=f"moved {direction} from #{prev} to #{new} · index {c.get('index_general')}",
             payload={
                 "model_key": c["model_key"], "name": c["name"], "organization": c.get("organization"),
                 "prev_rank": prev, "new_rank": new, "index_general": c.get("index_general"),
@@ -252,12 +252,12 @@ def generate_board_new_model_events(session: Session, entries: Iterable[dict[str
     for e in entries:
         if not (e.get("is_open_weight") or _org_known(e.get("organization"))):
             continue
-        tag = "وزن‌باز" if e.get("is_open_weight") else "تجاری"
+        tag = "open-weight" if e.get("is_open_weight") else "proprietary"
         ev = _add(
             session, type_="NEW_MODEL", severity="MAJOR",
             dedup_key=f"NEW_MODEL_SIGNAL:{e['model_key']}",
-            title=f"سیگنال مدل جدید (لیدربورد): {e['name']}",
-            summary_fa=f"{tag} · {e.get('organization') or '?'} · index {e.get('index_general')}",
+            title=f"New model (leaderboard signal): {e['name']}",
+            summary_en=f"{tag} · {e.get('organization') or '?'} · index {e.get('index_general')}",
             payload={
                 "model_key": e["model_key"], "name": e["name"], "organization": e.get("organization"),
                 "license": e.get("license"), "is_open_weight": e.get("is_open_weight"),

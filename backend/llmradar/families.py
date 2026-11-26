@@ -4,18 +4,18 @@ from __future__ import annotations
 
 # (display name, colour, lowercase tokens that match a provider or an org name)
 FAMILIES: list[tuple[str, str, tuple[str, ...]]] = [
-    ("میسترال", "#fb7185", ("mistral",)),
-    ("دیپ‌سیک", "#60a5fa", ("deepseek",)),
-    ("کوان", "#fbbf24", ("qwen", "alibaba", "tongyi")),
-    ("GLM / Kimi", "#38bdf8", ("z-ai", "zai", "z.ai", "glm", "moonshot", "kimi", "minimax",
-                               "bytedance", "doubao", "baidu", "ernie", "tencent", "hunyuan", "stepfun")),
+    ("Mistral", "#fb7185", ("mistral",)),
+    ("DeepSeek", "#60a5fa", ("deepseek",)),
+    ("Qwen", "#fbbf24", ("qwen", "alibaba", "tongyi")),
+    ("Z.ai / Kimi", "#38bdf8", ("z-ai", "zai", "z.ai", "glm", "moonshot", "kimi", "minimax",
+                                "bytedance", "doubao", "baidu", "ernie", "tencent", "hunyuan", "stepfun")),
     ("Grok", "#f472b6", ("x-ai", "xai")),
     ("Llama", "#a855f7", ("meta-llama", "meta")),
     ("Gemini", "#34d399", ("google", "deepmind")),
     ("Claude", "#f59e0b", ("anthropic",)),
     ("ChatGPT", "#22d3ee", ("openai",)),
 ]
-FALLBACK = ("سایر", "#94a3b8", ())
+FALLBACK = ("Other", "#94a3b8", ())
 
 
 def family_of(value: str | None) -> tuple[str, str]:

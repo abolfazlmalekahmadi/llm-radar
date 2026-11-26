@@ -1,22 +1,22 @@
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LLM Radar — ایستگاه فرماندهی</title>
+<title>LLM Radar — Mission Control</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%9B%B0%EF%B8%8F%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;500;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{
   --bg:#04060c; --panel:#0a0f1b; --panel2:#0c1424; --border:#152039; --border2:#1d2b4a;
   --txt:#dbe5f3; --muted:#6b7a93; --cyan:#22d3ee; --violet:#a855f7; --amber:#f59e0b;
-  --red:#ef4444; --green:#34d399; --mono:"JetBrains Mono",ui-monospace,monospace;
+  --red:#ef4444; --green:#34d399; --gold:#f5d750; --mono:"JetBrains Mono",ui-monospace,monospace;
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
-body{background:var(--bg);color:var(--txt);font:14px/1.7 Vazirmatn,system-ui,sans-serif;overflow:hidden}
+body{background:var(--bg);color:var(--txt);font:14px/1.6 Inter,system-ui,sans-serif;overflow:hidden}
 body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
   background:radial-gradient(60% 50% at 50% 40%,rgba(34,211,238,.06),transparent 70%),
              radial-gradient(50% 40% at 85% 90%,rgba(168,85,247,.05),transparent 70%)}
@@ -26,15 +26,15 @@ a{color:#8ad7ff;text-decoration:none}
 @keyframes pulse{0%,100%{box-shadow:inset 0 0 0 0 rgba(239,68,68,0)}50%{box-shadow:inset 0 0 90px 0 rgba(239,68,68,.28)}}
 .hdr{display:flex;align-items:center;gap:14px;padding:10px 18px;border-bottom:1px solid var(--border);
   background:linear-gradient(180deg,rgba(12,20,36,.9),rgba(8,13,24,.6))}
-.brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:17px;white-space:nowrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;white-space:nowrap}
 .brand .dot{width:9px;height:9px;border-radius:50%;background:var(--cyan);box-shadow:0 0 12px var(--cyan)}
 .kpis{display:flex;gap:14px}
 .kpi{display:flex;flex-direction:column;line-height:1.15}
-.kpi b{font:700 16px var(--mono);color:var(--cyan)}.kpi span{font-size:10px;color:var(--muted)}
+.kpi b{font:700 16px var(--mono);color:var(--cyan)}.kpi span{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
 .spacer{flex:1}
-.search{background:var(--panel);border:1px solid var(--border);border-radius:9px;color:var(--txt);padding:7px 12px;min-width:170px;font:13px Vazirmatn}
+.search{background:var(--panel);border:1px solid var(--border);border-radius:9px;color:var(--txt);padding:7px 12px;min-width:180px;font:13px Inter}
 .search:focus{outline:none;border-color:var(--cyan)}
-.btn{background:var(--panel);border:1px solid var(--border2);color:var(--txt);border-radius:9px;padding:7px 12px;cursor:pointer;font:13px Vazirmatn;display:inline-flex;align-items:center;gap:6px}
+.btn{background:var(--panel);border:1px solid var(--border2);color:var(--txt);border-radius:9px;padding:7px 12px;cursor:pointer;font:13px Inter;display:inline-flex;align-items:center;gap:6px}
 .btn:hover{border-color:var(--cyan);color:#fff}.btn.on{border-color:var(--green);color:var(--green)}
 .live{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
 .live .d{width:8px;height:8px;border-radius:50%;background:var(--muted)}
@@ -44,32 +44,35 @@ a{color:#8ad7ff;text-decoration:none}
 main{flex:1;display:grid;grid-template-columns:1fr 360px;min-height:0}
 .stage{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column}
 .tabs{display:flex;gap:6px;padding:10px 14px 0;flex-wrap:wrap;align-items:center}
-.tab{padding:7px 14px;border:1px solid var(--border);border-radius:10px;background:transparent;color:var(--muted);cursor:pointer;font:13px Vazirmatn}
+.tab{padding:7px 14px;border:1px solid var(--border);border-radius:10px;background:transparent;color:var(--muted);cursor:pointer;font:13px Inter}
 .tab.active{background:var(--panel);color:var(--cyan);border-color:var(--border2)}
-.modes{display:flex;gap:6px;padding:8px 14px 0}
-.mode{padding:5px 12px;border:1px solid var(--border);border-radius:20px;background:transparent;color:var(--muted);cursor:pointer;font:12px Vazirmatn}
+.modes{display:flex;gap:6px;padding:8px 14px 0;align-items:center;flex-wrap:wrap}
+.mode{padding:5px 12px;border:1px solid var(--border);border-radius:20px;background:transparent;color:var(--muted);cursor:pointer;font:12px Inter}
 .mode.active{border-color:var(--cyan);color:var(--cyan);background:rgba(34,211,238,.08)}
+.lbl{color:var(--muted);font-size:12px}
+.hint{padding:4px 14px 0;color:var(--muted);font-size:12px}
 .canvas-wrap{flex:1;position:relative;min-height:0}
 canvas{width:100%;height:100%;display:block;background:#08111c}
 .hidden{display:none!important}
-.legend{position:absolute;inset-block-end:10px;inset-inline-start:12px;display:flex;flex-wrap:wrap;gap:6px;max-width:60%;z-index:3}
+.legend{position:absolute;inset-block-end:10px;inset-inline-end:12px;display:flex;flex-wrap:wrap;gap:6px;max-width:62%;z-index:3;justify-content:flex-end}
 .chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#c3cfe0;border:1px solid var(--border);border-radius:20px;padding:2px 8px;background:rgba(8,13,24,.7)}
 .chip i{width:8px;height:8px;border-radius:50%;display:inline-block}
 .feed{border-inline-start:1px solid var(--border);background:linear-gradient(180deg,rgba(10,15,27,.7),rgba(6,10,18,.7));display:flex;flex-direction:column;min-height:0}
 .feed-head{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;font-weight:700}
-.ff{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:7px;padding:3px 9px;font:12px Vazirmatn;cursor:pointer}
+.ff{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:7px;padding:3px 9px;font:12px Inter;cursor:pointer}
 .ff.on{border-color:var(--cyan);color:var(--cyan)}
 .feed-list{overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
 .ev{border:1px solid var(--border);border-inline-start-width:4px;border-radius:10px;padding:9px 11px;background:var(--panel);animation:slide .35s ease}
 @keyframes slide{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 .ev.CRITICAL{border-inline-start-color:var(--red);background:linear-gradient(90deg,rgba(239,68,68,.14),var(--panel) 60%)}
 .ev.MAJOR{border-inline-start-color:var(--amber);background:linear-gradient(90deg,rgba(245,158,11,.10),var(--panel) 60%)}
-.ev.NORMAL{border-inline-start-color:#33415c;opacity:.82}
-.ev .t{font-weight:700;display:flex;gap:7px;align-items:flex-start}
-.ev.CRITICAL .t,.ev.MAJOR .t{font-weight:900;font-size:15px}
+.ev.NORMAL{border-inline-start-color:#33415c;opacity:.85}
+.ev .t{font-weight:600;display:flex;gap:7px;align-items:flex-start}
+.ev.CRITICAL .t,.ev.MAJOR .t{font-weight:800;font-size:15px}
 .ev .t .fl{color:var(--amber)}
 .ev .s{color:var(--muted);font-size:12px;margin-top:3px}
 .ev .m{color:var(--muted);font-size:11px;margin-top:5px;font-family:var(--mono)}
+.ev .src{color:#8ad7ff;font-size:11px}
 .tag{font-size:10px;padding:1px 7px;border-radius:20px;border:1px solid var(--border2);color:var(--muted)}
 .tag.CRITICAL{color:var(--red);border-color:rgba(239,68,68,.5)}.tag.MAJOR{color:var(--amber);border-color:rgba(245,158,11,.5)}
 .empty{color:var(--muted);text-align:center;padding:26px;font-size:13px}
@@ -78,34 +81,35 @@ canvas{width:100%;height:100%;display:block;background:#08111c}
 .wn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--border);border-radius:20px;padding:3px 10px;font-size:12px;background:var(--panel);flex:0 0 auto}
 .wn .d{width:7px;height:7px;border-radius:50%}
 .ticker{border-top:1px solid var(--border);background:#060a14;height:38px;overflow:hidden;position:relative}
-.ticker::before{content:"قیمت";position:absolute;inset-inline-start:0;top:0;bottom:0;display:flex;align-items:center;padding:0 14px;background:linear-gradient(90deg,#060a14,#060a14 70%,transparent);z-index:2;font-weight:700;color:var(--cyan);font-size:12px}
-.track{display:flex;gap:26px;white-space:nowrap;height:100%;align-items:center;padding-inline-start:70px;animation:marq 60s linear infinite}
+.ticker::before{content:"PRICE";position:absolute;inset-inline-start:0;top:0;bottom:0;display:flex;align-items:center;padding:0 14px;background:linear-gradient(90deg,#060a14,#060a14 70%,transparent);z-index:2;font-weight:700;color:var(--cyan);font-size:11px;letter-spacing:1px}
+.track{display:flex;gap:26px;white-space:nowrap;height:100%;align-items:center;padding-inline-start:80px;animation:marq 60s linear infinite}
 .track:hover{animation-play-state:paused}
 @keyframes marq{from{transform:translateX(0)}to{transform:translateX(100%)}}
 .pk{display:inline-flex;gap:8px;align-items:center;font-size:12px}.pk b{font-family:var(--mono)}
 .up{color:var(--green)}.down{color:var(--red)}
 .panel{flex:1;overflow:auto;padding:14px}
 table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--border);white-space:nowrap}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
 th{position:sticky;top:0;background:var(--panel2);color:var(--muted);cursor:pointer;font-weight:500;z-index:1}
 tbody tr:hover{background:rgba(34,211,238,.05);cursor:pointer}
 td.num{font-family:var(--mono)}
 .pill{font-size:10px;border:1px solid var(--border2);border-radius:20px;padding:1px 7px;margin-inline-start:4px;color:var(--muted)}
 .pill.free{color:var(--green);border-color:rgba(52,211,153,.4)}.pill.ow{color:var(--violet);border-color:rgba(168,85,247,.4)}
+.pill.rank{color:var(--gold);border-color:rgba(245,215,80,.5)}
 .srcgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
 .src{border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--panel)}
-.src .h{display:flex;align-items:center;gap:7px;font-weight:700}
+.src .h{display:flex;align-items:center;gap:7px;font-weight:600}
 .src .h i{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
 .src.bad .h i{background:var(--red);box-shadow:0 0 8px var(--red)}.src.bad{border-color:rgba(239,68,68,.4)}
 .src.pending .h i{background:var(--amber)}
 .src small{color:var(--muted);font-family:var(--mono);font-size:11px}
 .news{display:flex;flex-direction:column;gap:8px}
 .nw{border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--panel)}
-.nw .t{font-weight:700}.nw .s{color:var(--muted);font-size:12px;margin-top:3px}
+.nw .t{font-weight:600}.nw .s{color:var(--muted);font-size:12px;margin-top:3px}
 .nw .m{font-size:11px;color:var(--muted);margin-top:5px;font-family:var(--mono)}
-.tip{position:absolute;pointer-events:none;background:rgba(8,13,24,.96);border:1px solid var(--cyan);border-radius:9px;padding:8px 10px;font-size:12px;max-width:260px;box-shadow:0 8px 30px rgba(0,0,0,.6);z-index:5}
+.tip{position:absolute;pointer-events:none;background:rgba(8,13,24,.97);border:1px solid var(--cyan);border-radius:9px;padding:8px 10px;font-size:12px;max-width:280px;box-shadow:0 8px 30px rgba(0,0,0,.6);z-index:5}
 .tip b{font-family:var(--mono)}
-.drawer{position:absolute;inset-block:0;inset-inline-end:0;width:min(520px,92%);background:rgba(7,11,20,.98);border-inline-start:1px solid var(--border2);overflow:auto;padding:18px;z-index:6;box-shadow:-30px 0 60px rgba(0,0,0,.6)}
+.drawer{position:absolute;inset-block:0;inset-inline-end:0;width:min(540px,92%);background:rgba(7,11,20,.98);border-inline-start:1px solid var(--border2);overflow:auto;padding:18px;z-index:6;box-shadow:-30px 0 60px rgba(0,0,0,.6)}
 .drawer h2{margin:.2em 0}.drawer .close{position:absolute;inset-inline-start:14px;top:14px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
 .box{border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--panel)}
@@ -114,7 +118,7 @@ td.num{font-family:var(--mono)}
 .alert{border:1px solid var(--red);background:linear-gradient(180deg,#140607,#0a0610);border-radius:16px;padding:26px 30px;max-width:560px;text-align:center;animation:pop .35s ease;box-shadow:0 0 80px rgba(239,68,68,.5)}
 @keyframes pop{from{transform:scale(.9);opacity:0}to{transform:scale(1);opacity:1}}
 .alert h2{margin:.1em 0;font-size:24px}
-.alert .nm{font-size:30px;font-weight:900;color:#fff;letter-spacing:.5px;text-shadow:0 0 18px rgba(239,68,68,.9)}
+.alert .nm{font-size:30px;font-weight:800;color:#fff;letter-spacing:.5px;text-shadow:0 0 18px rgba(239,68,68,.9)}
 .alert .glitch{animation:gl 1.6s infinite}
 @keyframes gl{0%,92%,100%{text-shadow:0 0 18px rgba(239,68,68,.9)}93%{text-shadow:-3px 0 var(--cyan),3px 0 var(--red)}96%{text-shadow:3px 0 var(--violet),-3px 0 var(--red)}}
 .skel{height:62px;border-radius:10px;background:linear-gradient(90deg,#0c1424,#16203a,#0c1424);background-size:200% 100%;animation:sh 1.2s infinite}
@@ -126,37 +130,38 @@ td.num{font-family:var(--mono)}
 <body>
 <div id="frame">
   <header class="hdr">
-    <div class="brand"><span class="dot"></span> LLM&nbsp;Radar</div>
+    <div class="brand"><span class="dot"></span> LLM Radar</div>
     <div class="kpis">
-      <div class="kpi"><b id="k-models">–</b><span>model</span></div>
+      <div class="kpi"><b id="k-models">–</b><span>models</span></div>
       <div class="kpi"><b id="k-lb">–</b><span>leaderboard</span></div>
       <div class="kpi"><b id="k-ow">–</b><span>open-weight</span></div>
-      <div class="kpi"><b id="k-events">–</b><span>event</span></div>
+      <div class="kpi"><b id="k-events">–</b><span>events</span></div>
     </div>
     <div class="spacer"></div>
-    <input id="q" class="search" placeholder="جستجوی مدل…">
-    <button id="sound" class="btn">🔇 صدا</button>
-    <div class="live" id="live"><span class="d"></span><span id="live-txt">اتصال…</span></div>
+    <input id="q" class="search" placeholder="Search models…">
+    <button id="sound" class="btn">🔇 Sound</button>
+    <div class="live" id="live"><span class="d"></span><span id="live-txt">connecting…</span></div>
     <div class="clock" id="clock">--:--:--</div>
   </header>
 
   <main>
     <section class="stage">
       <div class="tabs">
-        <button class="tab active" data-v="radar">رادار</button>
-        <button class="tab" data-v="galaxy">کهکشان</button>
-        <button class="tab" data-v="tracker">جدول مدل‌ها</button>
-        <button class="tab" data-v="leaderboard">لیدربورد</button>
-        <button class="tab" data-v="news">اخبار</button>
-        <button class="tab" data-v="sources">سلامت منابع</button>
+        <button class="tab active" data-v="radar">Radar</button>
+        <button class="tab" data-v="galaxy">Galaxy</button>
+        <button class="tab" data-v="tracker">Models</button>
+        <button class="tab" data-v="leaderboard">Leaderboard</button>
+        <button class="tab" data-v="news">News</button>
+        <button class="tab" data-v="sources">Sources</button>
       </div>
       <div class="modes" id="modes">
-        <button class="mode active" data-m="fresh">تازه‌ها</button>
-        <button class="mode" data-m="family">خانواده‌ها</button>
-        <button class="mode" data-m="open">وزن‌باز</button>
-        <button class="mode" data-m="buzz">محبوبیت</button>
+        <button class="mode active" data-m="fresh">Fresh</button>
+        <button class="mode" data-m="family">Labs</button>
+        <button class="mode" data-m="open">Open-weight</button>
+        <button class="mode" data-m="buzz">Popularity</button>
       </div>
-      <div class="modes" id="winbar"><span style="color:var(--muted);font-size:12px;align-self:center">بازه:</span></div>
+      <div class="modes" id="winbar"><span class="lbl">Range:</span></div>
+      <div class="hint" id="hint"></div>
       <div class="canvas-wrap" id="cwrap"><canvas id="cv"></canvas><div id="tip" class="tip hidden"></div><div class="legend" id="legend"></div></div>
       <div class="panel hidden" id="tracker"></div>
       <div class="panel hidden" id="leaderboard"></div>
@@ -164,40 +169,41 @@ td.num{font-family:var(--mono)}
       <div class="panel hidden" id="sources"></div>
     </section>
     <aside class="feed">
-      <div class="feed-head">🛰️ فید زندهٔ رویدادها
+      <div class="feed-head">🛰️ Live events
         <span style="flex:1"></span>
-        <button class="ff on" data-f="impt">مهم</button>
-        <button class="ff" data-f="all">همه</button>
+        <button class="ff on" data-f="impt">Important</button>
+        <button class="ff" data-f="all">All</button>
         <span class="live" id="live2"><span class="d"></span></span>
       </div>
       <div class="feed-list" id="feed"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
     </aside>
   </main>
 
-  <div class="whatsnew" id="whatsnew"><span class="wn-lbl">🆕 تازه‌ها</span><span class="wn">در حال بارگذاری…</span></div>
-  <footer class="ticker"><div class="track" id="tick"><span class="pk">در حال بارگذاری…</span></div></footer>
+  <div class="whatsnew" id="whatsnew"><span class="wn-lbl">🆕 WHAT'S NEW (72h)</span><span class="wn">loading…</span></div>
+  <footer class="ticker"><div class="track" id="tick"><span class="pk">loading…</span></div></footer>
 </div>
 
 <div class="overlay hidden" id="ov">
   <div class="alert">
     <div style="font-size:13px;color:var(--amber);letter-spacing:2px">◤ NEW MODEL DETECTED ◢</div>
-    <h2>🚨 مدل جدید شناسایی شد</h2>
+    <h2>🚨 New model detected</h2>
     <div class="nm glitch" id="ov-name">—</div>
     <div id="ov-meta" style="color:var(--muted);margin:10px 0"></div>
-    <button class="btn" id="ack" style="border-color:var(--red);color:#fff">Acknowledge — تأیید</button>
+    <button class="btn" id="ack" style="border-color:var(--red);color:#fff">Acknowledge</button>
   </div>
 </div>
 
 <script>
 const $=s=>document.querySelector(s), cv=$('#cv'), ctx=cv.getContext('2d'), TAU=Math.PI*2;
-const S={models:[],lb:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[],wn:null,providers:[],families:[],view:'radar',radarMode:'fresh',windowHours:168,sound:false,blips:[],hits:{},feedFilter:'impt'};
+const S={models:[],lb:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[],wn:null,view:'radar',radarMode:'fresh',windowHours:168,notableOnly:true,sound:false,blips:[],hits:{},feedFilter:'impt'};
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt=n=>n==null?'–':(n>=1000?n.toLocaleString('en-US'):n);
 const money=n=>n==null?'–':'$'+(n<0.01?n.toPrecision(2):+n.toFixed(4));
-const iso=()=>new Date().toISOString();
 const ago=iso=>{if(!iso)return'';const d=(Date.now()-new Date(iso).getTime())/1000;
-  if(isNaN(d))return'';if(d<60)return'الان';if(d<3600)return Math.floor(d/60)+' دقیقه پیش';if(d<86400)return Math.floor(d/3600)+' ساعت پیش';return Math.floor(d/86400)+' روز پیش';};
+  if(isNaN(d))return'';if(d<60)return'just now';if(d<3600)return Math.floor(d/60)+'m ago';if(d<86400)return Math.floor(d/3600)+'h ago';return Math.floor(d/86400)+'d ago';};
 const esc=s=>(s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const impTxt=t=>['','notable','important','top of the board'][t]||'';
+const SOURCE_LABEL={openrouter_models:'OpenRouter',llm_stats_leaderboard:'llm-stats'};
 async function j(u){try{const r=await fetch(u);if(!r.ok)throw 0;return await r.json();}catch(e){return null;}}
 
 async function loadAll(){
@@ -207,8 +213,8 @@ async function loadAll(){
     j('/api/v1/events?limit=80'),j('/api/v1/ticker'),j('/api/v1/sources'),j('/api/v1/news?limit=40')]);
   if(ov&&ov.stats){$('#k-models').textContent=fmt(ov.stats.active_models);$('#k-events').textContent=fmt(ov.stats.events);
     $('#k-lb').textContent=fmt(ov.stats.leaderboard_entries||0);$('#k-ow').textContent=fmt(ov.stats.open_weight_models||0);}
-  if(rad){S.models=rad.items||[];S.providers=rad.providers||[];S.families=rad.families||[];}
-  if(lb){S.lb=lb.items||[];}
+  if(rad)S.models=rad.items||[];
+  if(lb)S.lb=lb.items||[];
   if(wn){S.wn=wn;renderWhatsNew();}
   if(evI)S.eventsImpt=evI.items||[];
   if(evA)S.eventsAll=evA.items||[];
@@ -219,22 +225,21 @@ async function loadAll(){
   renderLegend();
 }
 
-/* ---------- normalize datasets ---------- */
+/* ---------- normalize ---------- */
 const nm=m=>({id:m.id,name:m.name,sub:m.provider,context:m.context_length,price:m.prompt,priceOut:m.completion,
   created:m.created,family:m.family,color:m.family_color,open:m.is_open_weight,free:m.is_free,idx:null,
-  rank:m.lb_rank==null?null:m.lb_rank,index:m.lb_index==null?null:m.lb_index,imp:m.importance||0});
+  rank:m.lb_rank==null?null:m.lb_rank,index:m.lb_index==null?null:m.lb_index,imp:m.importance||0,src:'OpenRouter'});
 const nl=e=>({id:null,name:e.name,sub:e.organization,context:e.context,price:e.input_price,priceOut:e.output_price,
   created:e.release_date,family:e.family,color:e.family_color,open:e.is_open_weight,free:false,idx:e.index_general,rank:e.rank_overall,
-  imp:e.rank_overall==null?0:(e.rank_overall<=3?3:e.rank_overall<=10?2:e.rank_overall<=30?1:0)});
-
+  imp:e.rank_overall==null?0:(e.rank_overall<=3?3:e.rank_overall<=10?2:e.rank_overall<=30?1:0),src:'llm-stats'});
 function famMap(items){const m={};items.forEach(i=>{if(i.family)m[i.family]=i.family_color||'#94a3b8';});return m;}
 function renderLegend(){
-  const items=S.radarMode==='buzz'?S.lb:S.models;
-  const fm=famMap(items); const colors={...(S.radarMode==='buzz'?famMap(S.lb):famMap(S.models))};
-  let extra = S.radarMode==='fresh'||S.radarMode==='open' ? '<span class="chip"><i style="background:#f59e0b"></i>هالهٔ نارنجی = کمتر از ۲۴ ساعت</span>' : '';
-  if(S.radarMode==='open') extra='<span class="chip"><i style="background:none;border:1.5px solid #a855f7;width:8px;height:8px"></i>توخالی = وزنباز</span>';
-  if(S.radarMode==='buzz') extra='<span class="chip"><i style="background:#34d399"></i>وزنباز</span><span class="chip"><i style="background:#22d3ee"></i>تجاری</span>';
-  $('#legend').innerHTML = Object.entries(colors).map(([n,c])=>`<span class="chip"><i style="background:${c}"></i>${esc(n)}</span>`).join('') + extra;
+  const items=S.radarMode==='buzz'?S.lb:S.models;const colors=famMap(items);
+  let extra='';
+  if(S.radarMode==='fresh'||S.radarMode==='family') extra='<span class="chip"><i style="background:#f59e0b"></i>orange halo = &lt; 24h</span>';
+  if(S.radarMode==='open') extra='<span class="chip"><i style="background:none;border:1.5px solid #a855f7;width:8px;height:8px"></i>hollow = open-weight</span>';
+  if(S.radarMode==='buzz') extra='<span class="chip"><i style="background:#34d399"></i>open-weight</span><span class="chip"><i style="background:#22d3ee"></i>proprietary</span><span class="chip"><i style="background:#f5d750"></i>ring = top-10 rank</span>';
+  $('#legend').innerHTML=Object.entries(colors).map(([n,c])=>`<span class="chip"><i style="background:${c}"></i>${esc(n)}</span>`).join('')+extra;
 }
 
 /* ---------- radar ---------- */
@@ -249,10 +254,9 @@ function sweep(cx,cy,R,t,a){a=(a===undefined)?((reduce?0:t/1000*0.9)%TAU)-Math.P
   for(let i=0;i<46;i++){const aa=a-i*0.016,al=(1-i/46)*.5;
     ctx.strokeStyle='rgba(34,211,238,'+al.toFixed(3)+')';ctx.lineWidth=i<4?2:1;
     ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(aa)*R,cy+Math.sin(aa)*R);ctx.stroke();}}
-const WINDOWS=[{h:24,l:'۲۴ ساعت',r:['۶ ساعت','۱۲ ساعت','۱۸ ساعت','۲۴ ساعت']},
-  {h:168,l:'۷ روز',r:['۲ روز','۴ روز','۶ روز','۷ روز']},
-  {h:720,l:'۳۰ روز',r:['۱ هفته','۲ هفته','۳ هفته','۳۰ روز']},
-  {h:0,l:'همه',r:['۲۴ ساعت','این هفته','این ماه','قدیمی‌تر']}];
+function emptyMsg(cx,cy,txt){ctx.fillStyle='#6b7a93';ctx.font='13px Inter';ctx.textAlign='center';ctx.fillText(txt,cx,cy);ctx.textAlign='left';}
+const WINDOWS=[{h:24,l:'24h',r:['6h','12h','18h','24h']},{h:168,l:'7d',r:['2d','4d','6d','7d']},
+  {h:720,l:'30d',r:['1w','2w','3w','30d']},{h:0,l:'all',r:['24h','this week','this month','older']}];
 function winOf(){return WINDOWS.find(w=>w.h===S.windowHours)||WINDOWS[1];}
 function ageHours(created,now){if(!created)return Infinity;const t=new Date(created).getTime();return isNaN(t)?Infinity:(now-t)/3600000;}
 function inWindow(created,now){return S.windowHours<=0?true:ageHours(created,now)<=S.windowHours;}
@@ -260,23 +264,25 @@ function radFor(created,now,minTs,maxTs){if(S.windowHours>0)return 0.16+0.84*Mat
   const c=created?new Date(created).getTime():minTs;const rank=(maxTs-minTs)>0?(c-minTs)/(maxTs-minTs):1;return 0.22+0.78*(1-rank);}
 function pushBlip(x,y,item,sz){ctx.beginPath();ctx.arc(x,y,sz,0,TAU);ctx.fillStyle=item.color;
   ctx.shadowColor=item.color;ctx.shadowBlur=8;ctx.fill();ctx.shadowBlur=0;S.blips.push({x,y,item,sz});}
-function emptyMsg(cx,cy,txt){ctx.fillStyle='#6b7a93';ctx.font='13px Vazirmatn';ctx.textAlign='center';ctx.fillText(txt,cx,cy);ctx.textAlign='right';}
-function ringLabels(cx,cy,R,win){ctx.fillStyle='rgba(107,122,147,.85)';ctx.font='10px Vazirmatn';ctx.textAlign='center';
-  [0.25,0.5,0.75,1].forEach((f,i)=>ctx.fillText(win.r[i],cx,cy-R*f+11));ctx.textAlign='right';}
+function ringLabels(cx,cy,R,win){ctx.fillStyle='rgba(107,122,147,.85)';ctx.font='10px Inter';ctx.textAlign='center';
+  [0.25,0.5,0.75,1].forEach((f,i)=>ctx.fillText(win.r[i],cx,cy-R*f+11));ctx.textAlign='left';}
 function sectors(cx,cy,R,fams,sw,showLabels){ctx.strokeStyle='rgba(29,43,74,.85)';
   fams.forEach((f,i)=>{const a=i*sw-Math.PI/2;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(a)*R,cy+Math.sin(a)*R);ctx.stroke();
-    if(showLabels){const la=a+sw/2;ctx.fillStyle='rgba(138,215,255,.85)';ctx.font='11px Vazirmatn';ctx.textAlign='center';
-      ctx.fillText(f,cx+Math.cos(la)*(R+16),cy+Math.sin(la)*(R+16));ctx.textAlign='right';}});}
+    if(showLabels){const la=a+sw/2;ctx.fillStyle='rgba(138,215,255,.85)';ctx.font='11px Inter';ctx.textAlign='center';
+      ctx.fillText(f,cx+Math.cos(la)*(R+16),cy+Math.sin(la)*(R+16));ctx.textAlign='left';}});}
 
 function drawRadar(t){
   const w=cv._w,h=cv._h,cx=w/2,cy=h/2,R=Math.min(w,h)/2-56;if(R<40)return;
   ctx.clearRect(0,0,w,h);baseRings(w,h,R,cx,cy);S.blips=[];const now=Date.now();
-  if(S.radarMode==='buzz'){ drawBuzz(t,cx,cy,R,now); return; }
+  if(S.radarMode==='buzz'){drawBuzz(t,cx,cy,R,now);return;}
   const all=S.models.map(nm);
-  const items=all.filter(i=>inWindow(i.created,now)&&(S.radarMode!=='open'||i.open));
-  const win=winOf();
-  ringLabels(cx,cy,R,win);
-  if(!items.length){sweep(cx,cy,R,t);emptyMsg(cx,cy,S.windowHours>0?`در ${win.l} اخیر مدل تازه‌ای ثبت نشده`:'داده‌ای نیست');return;}
+  let items=all.filter(i=>inWindow(i.created,now)&&(S.radarMode!=='open'||i.open));
+  if(S.notableOnly)items=items.filter(i=>i.imp>=1||ageHours(i.created,now)<24);
+  const total=items.length;
+  items.sort((a,b)=>(b.imp-a.imp)||(new Date(b.created||0)-new Date(a.created||0)));
+  const CAP=90;items=items.slice(0,CAP);
+  const win=winOf();ringLabels(cx,cy,R,win);
+  if(!items.length){sweep(cx,cy,R,t);emptyMsg(cx,cy,S.windowHours>0?`No notable models in the last ${win.l}`:'No data');return;}
   const ts=items.map(i=>i.created?new Date(i.created).getTime():0).filter(Boolean);
   const minTs=ts.length?Math.min(...ts):0, maxTs=ts.length?Math.max(...ts):1;
   const fams=[...new Set(items.map(i=>i.family))].sort();
@@ -284,8 +290,9 @@ function drawRadar(t){
   sectors(cx,cy,R,fams,sw,S.radarMode==='family');
   const per={};fams.forEach(f=>per[f]=items.filter(i=>i.family===f).length);
   const seen={};
-  const newest=[...items].sort((a,b)=>new Date(b.created||0)-new Date(a.created||0)).slice(0,6).map(i=>i.id);
+  const newest=[...items].sort((a,b)=>new Date(b.created||0)-new Date(a.created||0)).slice(0,8).map(i=>i.id);
   const swAng=((reduce?0:t/1000*0.9)%TAU)-Math.PI/2;
+  const occ=[];
   items.forEach(it=>{
     const fi=idx(it.family), seenI=(seen[it.family]=(seen[it.family]||0)+1);
     const a=fi*sw-Math.PI/2+sw*((seenI-0.5)/Math.max(per[it.family],1));
@@ -299,27 +306,35 @@ function drawRadar(t){
     if(it.imp>=2){ctx.beginPath();ctx.arc(x,y,sz+3,0,TAU);ctx.strokeStyle=it.imp>=3?'rgba(255,215,80,.95)':'rgba(245,215,80,.6)';ctx.lineWidth=1.4;ctx.stroke();}
     if(S.radarMode==='open'){ctx.beginPath();ctx.arc(x,y,sz,0,TAU);ctx.strokeStyle=it.color;ctx.lineWidth=1.8;ctx.stroke();S.blips.push({x,y,item:it,sz});}
     else pushBlip(x,y,it,sz);
-    const h=S.hits[it.id];
-    if(h&&t-h<800){const k=(t-h)/800;ctx.beginPath();ctx.arc(x,y,sz+2+k*20,0,TAU);ctx.strokeStyle='rgba(255,255,255,'+((1-k)*0.85).toFixed(2)+')';ctx.lineWidth=1.6;ctx.stroke();}
+    const hh=S.hits[it.id];
+    if(hh&&t-hh<800){const k=(t-hh)/800;ctx.beginPath();ctx.arc(x,y,sz+2+k*20,0,TAU);ctx.strokeStyle='rgba(255,255,255,'+((1-k)*0.85).toFixed(2)+')';ctx.lineWidth=1.6;ctx.stroke();}
     if(S.radarMode==='fresh'&&newest.includes(it.id)){
-      const right=x>=cx,lx=x+(right?14:-14),ly=y-2;
-      ctx.strokeStyle='rgba(219,229,243,.45)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(lx+(right?-6:6),ly);ctx.stroke();
-      ctx.fillStyle='#fff';ctx.font='11px Vazirmatn';ctx.textAlign=right?'left':'right';
-      const nmTxt=it.name.slice(0,28);ctx.fillText(nmTxt,lx,ly);
-      if(it.rank){const wd=ctx.measureText(nmTxt).width+8;ctx.fillStyle='#f5d750';ctx.fillText('#'+it.rank,right?lx+wd:lx-wd,ly);}
-      ctx.textAlign='right';
+      const right=x>=cx,ly=y-2;
+      ctx.font='11px Inter';
+      const nmTxt=it.name.slice(0,28);
+      const wd=ctx.measureText(nmTxt).width+(it.rank?26:0)+10;
+      const lx=right?x+14:x-14;
+      const bx=right?lx:lx-wd, by=ly-11;
+      const clash=occ.some(o=>bx<o.x2&&bx+wd>o.x1&&by<o.y2&&by+12>o.y1);
+      if(!clash){
+        occ.push({x1:bx,x2:bx+wd,y1:by,y2:by+12});
+        ctx.strokeStyle='rgba(219,229,243,.45)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(lx+(right?-6:6),ly);ctx.stroke();
+        ctx.fillStyle='#fff';ctx.textAlign=right?'left':'right';ctx.fillText(nmTxt,lx,ly);
+        if(it.rank){const w2=ctx.measureText(nmTxt).width+8;ctx.fillStyle='#f5d750';ctx.fillText('#'+it.rank,right?lx+w2:lx-w2,ly);}
+      }
+      ctx.textAlign='left';
     }
   });
   sweep(cx,cy,R,t,swAng);
   ctx.fillStyle='rgba(107,122,147,.9)';ctx.textAlign='right';
-  ctx.fillText(`${items.length} مدل · ${win.l} · اندازه = context`,w-14,h-12);ctx.textAlign='right';
+  ctx.fillText(`${total>CAP?CAP+' of '+total:total} models · ${win.l} · size = context`,w-14,h-12);ctx.textAlign='left';
 }
 function drawBuzz(t,cx,cy,R,now){
   const all=S.lb.map(nl).filter(i=>i.idx!=null);
   let items=S.windowHours>0?all.filter(i=>inWindow(i.created,now)):all;
-  let note='شعاع = index عمومی llm-stats';
-  if(S.windowHours>0&&items.length<5){items=all;note='شعاع = index · (برای دیدن رتبه‌ها فیلتر زمانی برداشته شد)';}
-  if(!items.length){sweep(cx,cy,R,t);emptyMsg(cx,cy,'لیدربورد هنوز بارگذاری نشده…');return;}
+  let note='radius = llm-stats overall index';
+  if(S.windowHours>0&&items.length<8){items=all;note='radius = index · time filter lifted to show rankings';}
+  if(!items.length){sweep(cx,cy,R,t);emptyMsg(cx,cy,'Leaderboard not loaded yet');return;}
   const idxs=items.map(i=>i.idx), lo=Math.min(...idxs), hi=Math.max(...idxs);
   const fams=[...new Set(items.map(i=>i.family))].sort(), sw=TAU/fams.length, idx=f=>fams.indexOf(f);
   sectors(cx,cy,R,fams,sw,true);
@@ -333,32 +348,47 @@ function drawBuzz(t,cx,cy,R,now){
     ctx.beginPath();ctx.arc(x,y,sz,0,TAU);ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=8;ctx.fill();ctx.shadowBlur=0;
     S.blips.push({x,y,item:it,sz});});
   const top=[...items].sort((a,b)=>b.idx-a.idx).slice(0,3);
-  top.forEach(it=>{const b=S.blips.find(bb=>bb.item===it);if(b){ctx.fillStyle='#fff';ctx.font='10px Vazirmatn';ctx.textAlign='right';ctx.fillText(it.name.slice(0,24)+' · '+it.idx.toFixed(1),b.x+12,b.y-2);ctx.textAlign='right';}});
+  top.forEach(it=>{const b=S.blips.find(bb=>bb.item===it);if(b){ctx.fillStyle='#fff';ctx.font='11px Inter';ctx.textAlign='left';ctx.fillText(it.name.slice(0,24)+' · '+it.idx.toFixed(1),b.x+12,b.y-2);}});
   sweep(cx,cy,R,t);
-  ctx.fillStyle='rgba(107,122,147,.9)';ctx.textAlign='right';ctx.fillText(note,cv._w-14,cv._h-12);
+  ctx.fillStyle='rgba(107,122,147,.9)';ctx.textAlign='right';ctx.fillText(note,cv._w-14,cv._h-12);ctx.textAlign='left';
+}
+function drawGalaxy(){
+  const w=cv._w,h=cv._h,pad=64,padB=46;ctx.clearRect(0,0,w,h);S.blips=[];
+  const pts=S.lb.filter(e=>e.index_general!=null&&e.input_price>0);
+  if(!pts.length){emptyMsg(w/2,h/2,'No leaderboard data yet');return;}
+  const xs=pts.map(e=>Math.log10(e.input_price)),lo=Math.min(...xs),hi=Math.max(...xs);
+  const ylo=Math.min(...pts.map(e=>e.index_general)),yhi=Math.max(...pts.map(e=>e.index_general));
+  const X=v=>pad+(Math.log10(v)-lo)/((hi-lo)||1)*(w-pad-24);
+  const Y=v=>h-padB-(v-ylo)/((yhi-ylo)||1)*(h-padB-30);
+  ctx.strokeStyle='rgba(29,43,74,.7)';ctx.fillStyle='rgba(107,122,147,.9)';ctx.font='10px JetBrains Mono, monospace';
+  for(let p=Math.floor(lo);p<=Math.ceil(hi);p++){const x=X(Math.pow(10,p));ctx.beginPath();ctx.moveTo(x,30);ctx.lineTo(x,h-padB);ctx.stroke();
+    ctx.textAlign='center';ctx.fillText('$'+Math.pow(10,p),x,h-padB+15);}
+  for(let i=0;i<=5;i++){const v=ylo+(yhi-ylo)*i/5,y=Y(v);ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(w-24,y);ctx.stroke();
+    ctx.textAlign='right';ctx.fillText(v.toFixed(0),pad-6,y+3);}
+  pts.forEach(e=>{const x=X(e.input_price),y=Y(e.index_general),col=e.is_open_weight?'#34d399':'#22d3ee';
+    const sz=Math.max(2,Math.min(9,Math.log10((e.context||1000))/1.2));
+    ctx.beginPath();ctx.arc(x,y,sz,0,TAU);ctx.fillStyle=col;ctx.globalAlpha=.75;ctx.fill();ctx.globalAlpha=1;
+    S.blips.push({x,y,item:nl(e),sz});});
+  ctx.fillStyle='rgba(219,229,243,.9)';ctx.font='12px Inter';ctx.textAlign='center';
+  ctx.fillText('Input price  ($ / 1M, log)  →  more expensive',w/2,h-8);
+  ctx.save();ctx.translate(15,h/2);ctx.rotate(-Math.PI/2);ctx.fillText('llm-stats score  →  better',0,0);ctx.restore();
+  ctx.textAlign='right';ctx.fillStyle='rgba(107,122,147,.95)';ctx.font='11px Inter';
+  ctx.fillText('each dot = a model · green = open-weight · cyan = proprietary · size = context',w-24,18);
+  ctx.textAlign='left';
 }
 function loop(t){const w=$('#cwrap').clientWidth,h=$('#cwrap').clientHeight;
   if(Math.abs(w-(cv._w||0))>1||Math.abs(h-(cv._h||0))>1)sizeCanvas();
-  if(S.view==='radar')drawRadar(t);else if(S.view==='galaxy')drawGalaxy(t);requestAnimationFrame(loop);}
-function drawGalaxy(){const w=cv._w,h=cv._h,pad=54,items=S.models.map(nm).filter(i=>i.price>0);
-  ctx.clearRect(0,0,w,h);if(!items.length)return;
-  const lo=Math.log10(Math.min(...items.map(i=>i.price))),hi=Math.log10(Math.max(...items.map(i=>i.price)));
-  const X=v=>pad+(Math.log10(v)-lo)/((hi-lo)||1)*(w-2*pad);const Y=r=>h-pad-r*(h-2*pad);S.blips=[];
-  ctx.strokeStyle='rgba(29,43,74,.8)';for(let i=0;i<=5;i++){const yy=pad+(h-2*pad)*i/5;ctx.beginPath();ctx.moveTo(pad,yy);ctx.lineTo(w-pad,yy);ctx.stroke();}
-  ctx.fillStyle='rgba(107,122,147,.9)';ctx.font='11px Vazirmatn';ctx.textAlign='right';ctx.fillText('context (بزرگ‌تر بالاتر)',w-pad,pad-14);ctx.fillText('قیمت ورودی $/1M (لگاریتمی)',w-pad-190,h-20);
-  items.forEach(it=>{const ctxv=(it.context||1000),rank=Math.min(1,(Math.log10(ctxv)-3)/4);const x=X(it.price),y=Y(rank);
-    const sz=Math.max(2,Math.min(9,Math.log10(ctxv)/1.0));ctx.beginPath();ctx.arc(x,y,sz,0,TAU);ctx.fillStyle=it.color;ctx.globalAlpha=.75;ctx.fill();ctx.globalAlpha=1;S.blips.push({x,y,item:it,sz});});}
+  if(S.view==='radar')drawRadar(t);else if(S.view==='galaxy')drawGalaxy();requestAnimationFrame(loop);}
 
 cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;let best=null,bd=12;
   for(const b of S.blips){const d=Math.hypot(b.x-mx,b.y-my);if(d<bd){bd=d;best=b;}}const tip=$('#tip');
-  if(best){const m=best.item;tip.classList.remove('hidden');tip.style.left=Math.min(mx+14,r.width-270)+'px';tip.style.top=(my+14)+'px';
-    tip.innerHTML=`<div style="font-weight:700">${esc(m.name)}</div><div style="color:var(--muted)">${esc(m.sub||'')}</div>
+  if(best){const m=best.item;tip.classList.remove('hidden');tip.style.left=Math.min(mx+14,r.width-290)+'px';tip.style.top=(my+14)+'px';
+    tip.innerHTML=`<div style="font-weight:700">${esc(m.name)}</div><div style="color:var(--muted)">${esc(m.sub||'')} · via ${esc(m.src||'')}</div>
       <div>context: <b>${fmt(m.context)}</b></div>
-      <div>ورودی: <b>${money(m.price)}</b> · خروجی: <b>${money(m.priceOut)}</b> /1M</div>
-      ${m.idx!=null?`<div>index: <b>${m.idx}</b>${m.rank?` · رتبه #${m.rank}`:''}</div>`:''}
-      ${m.rank?`<div>رتبه در لیدربورد: <b style="color:#f5d750">#${m.rank}</b>${m.index!=null?` · index ${m.index}`:''}</div>`:''}
+      <div>input: <b>${money(m.price)}</b> · output: <b>${money(m.priceOut)}</b> /1M</div>
+      ${m.rank?`<div>llm-stats rank: <b style="color:#f5d750">#${m.rank}</b>${m.index!=null?` · index ${m.index}`:''}</div>`:''}
       ${m.imp>=1?`<div style="color:#f5d750">${impTxt(m.imp)}</div>`:''}
-      ${m.open?'<span class="pill ow">وزن‌باز</span>':''}${m.free?'<span class="pill free">رایگان</span>':''}`;}
+      ${m.open?'<span class="pill ow">open-weight</span>':''}${m.free?'<span class="pill free">free</span>':''}`;}
   else tip.classList.add('hidden');cv.style.cursor=best?'pointer':'default';});
 cv.addEventListener('click',()=>{const tip=$('#tip');if(tip.classList.contains('hidden'))return;const b=S.blips[0];if(b&&b.item.id)openModel(b.item.id);});
 
@@ -366,62 +396,66 @@ function openModel(id){if(!id)return;const m=S.models.find(x=>x.id===id);if(!m)r
   const d=$('#drawer');if(d)d.remove();const el=document.createElement('div');el.className='drawer';el.id='drawer';
   el.innerHTML=`<button class="btn close" onclick="document.getElementById('drawer').remove()">✕</button>
     <div style="color:var(--muted);font-family:var(--mono)">${esc(m.provider)}</div><h2>${esc(m.name)}</h2>
-    <div>${m.is_free?'<span class="pill free">FREE</span>':''}${m.is_open_weight?'<span class="pill ow">OPEN-WEIGHT</span>':''}</div>
+    <div>${m.is_free?'<span class="pill free">FREE</span>':''}${m.is_open_weight?'<span class="pill ow">OPEN-WEIGHT</span>':''}
+      ${m.lb_rank?`<span class="pill rank">llm-stats #${m.lb_rank}</span>`:''}</div>
     <div class="grid2"><div class="box"><span>context</span><b>${fmt(m.context_length)}</b></div>
-      <div class="box"><span>انتشار</span><b>${(m.created||'').slice(0,10)}</b></div>
-      <div class="box"><span>ورودی / 1M</span><b>${money((m.pricing_per_million||{}).prompt)}</b></div>
-      <div class="box"><span>خروجی / 1M</span><b>${money((m.pricing_per_million||{}).completion)}</b></div></div>
-    <div id="d-hist" style="color:var(--muted)">در حال بارگذاری…</div>`;
+      <div class="box"><span>released</span><b>${(m.created||'').slice(0,10)}</b></div>
+      <div class="box"><span>input / 1M</span><b>${money((m.pricing_per_million||{}).prompt)}</b></div>
+      <div class="box"><span>output / 1M</span><b>${money((m.pricing_per_million||{}).completion)}</b></div></div>
+    <div style="color:var(--muted);font-size:12px">Source: <a href="https://openrouter.ai/api/v1/models" target="_blank" rel="noopener">OpenRouter</a>${m.lb_index!=null?` · ranked by <a href="https://llm-stats.com/leaderboards/llm-leaderboard" target="_blank" rel="noopener">llm-stats</a>`:''}</div>
+    <div id="d-hist" style="color:var(--muted);margin-top:10px">loading…</div>`;
   $('.stage').appendChild(el);
   j('/api/v1/models/'+encodeURI(m.id)).then(full=>{if(!full)return;
     const eps=(full.endpoints||[]).map(e=>`<tr><td>${esc(e.provider_name)}</td><td class="num">${money((e.pricing_per_million||{}).prompt)}</td>
       <td class="num">${money((e.pricing_per_million||{}).completion)}</td><td>${esc(e.quantization||'–')}</td>
-      <td class="num">${e.uptime_last_30m==null?'–':(+e.uptime_last_30m).toFixed(1)+'%'}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">endpointی ثبت نشده</td></tr>';
-    $('#d-hist').innerHTML=`<div class="box" style="margin-top:12px"><span>توضیح</span>${esc((full.description||'').slice(0,400))}</div>
-      <h3 style="margin:16px 0 6px">providerها</h3><table><thead><tr><th>provider</th><th>ورودی</th><th>خروجی</th><th>quant</th><th>uptime</th></tr></thead><tbody>${eps}</tbody></table>
-      ${full.free_tier_note?`<div class="box" style="margin-top:12px;border-color:rgba(245,158,11,.4)"><span>${full.free_tier_note.label_fa}</span><b>${full.free_tier_note.requests_per_minute} req/min · ${full.free_tier_note.requests_per_day_under_10_credits}–${full.free_tier_note.requests_per_day_at_least_10_credits} req/day</b></div>`:''}`;});}
+      <td class="num">${e.uptime_last_30m==null?'–':(+e.uptime_last_30m).toFixed(1)+'%'}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">no endpoints recorded</td></tr>';
+    $('#d-hist').innerHTML=`<div class="box"><span>description</span>${esc((full.description||'').slice(0,420))}</div>
+      <h3 style="margin:16px 0 6px">Providers</h3><table><thead><tr><th>provider</th><th>input</th><th>output</th><th>quant</th><th>uptime</th></tr></thead><tbody>${eps}</tbody></table>
+      ${full.free_tier_note?`<div class="box" style="margin-top:12px;border-color:rgba(245,158,11,.4)"><span>${esc(full.free_tier_note.label_en)}</span><b>${full.free_tier_note.requests_per_minute} req/min · ${full.free_tier_note.requests_per_day_under_10_credits}–${full.free_tier_note.requests_per_day_at_least_10_credits} req/day</b></div>`:''}`;});}
 window.openModel=openModel;
 
-function renderWhatsNew(){
-  const wn=S.wn;const box=$('#whatsnew');if(!wn){return;}
-  const parts=[];
-  (wn.models||[]).slice(0,12).forEach(m=>parts.push(`<span class="wn"><span class="d" style="background:${m.family_color}"></span>${esc(m.name)}${m.lb_rank?` <b style="color:#f5d750">#${m.lb_rank}</b>`:''} · ${ago(m.created)}${m.is_open_weight?' <b style="color:var(--violet)">وزن‌باز</b>':''}</span>`));
-  (wn.open_weight_board||[]).slice(0,8).forEach(e=>parts.push(`<span class="wn"><span class="d" style="background:${e.family_color}"></span>${esc(e.name)} · ${esc(e.organization||'')} · idx ${e.index_general} <b style="color:var(--green)">وزن‌باز</b></span>`));
-  box.innerHTML=`<span class="wn-lbl">🆕 تازه‌ها (۷۲ ساعت)</span>`+(parts.length?parts.join(''):'<span class="wn">چیز تازه‌ای نیست</span>');
-}
+function renderWhatsNew(){const wn=S.wn;if(!wn)return;const parts=[];
+  (wn.models||[]).slice(0,12).forEach(m=>parts.push(`<span class="wn"><span class="d" style="background:${m.family_color}"></span>${esc(m.name)}${m.lb_rank?` <b style="color:#f5d750">#${m.lb_rank}</b>`:''} · ${ago(m.created)}${m.is_open_weight?' <b style="color:var(--violet)">open-weight</b>':''}</span>`));
+  (wn.open_weight_board||[]).slice(0,8).forEach(e=>parts.push(`<span class="wn"><span class="d" style="background:${e.family_color}"></span>${esc(e.name)} · ${esc(e.organization||'')} · idx ${e.index_general} <b style="color:var(--green)">open-weight</b></span>`));
+  $('#whatsnew').innerHTML=`<span class="wn-lbl">🆕 WHAT'S NEW (72h)</span>`+(parts.length?parts.join(''):'<span class="wn">nothing new</span>');}
 function renderFeed(){const f=$('#feed');const list=(S.feedFilter==='impt'?S.eventsImpt:S.eventsAll)||[];
-  if(!list.length){f.innerHTML='<div class="empty">هنوز رویداد مهمی ثبت نشده — در حال پایش…</div>';return;}
-  f.innerHTML=list.slice(0,60).map(e=>{const fl=(e.severity!=='NORMAL')?'<span class="fl">🔥</span>':'';
-    const unc=e.status==='UNCONFIRMED'?'<span class="tag">تأییدنشده</span>':'';
-    return `<div class="ev ${e.severity}"><div class="t">${fl}<span>${esc(e.title)}</span>
-      <span class="tag ${e.severity}" style="margin-inline-start:auto">${e.severity}</span>${unc}</div>
-      ${e.summary_fa?`<div class="s">${esc(e.summary_fa)}</div>`:''}
-      <div class="m">${e.type} · ${ago(e.created_at)}${e.payload&&e.payload.percent!=null?` · <b class="${e.payload.percent>=0?'up':'down'}">${e.payload.percent>=0?'▲':'▼'} ${Math.abs(e.payload.percent).toFixed(1)}%</b>`:''}</div></div>`;}).join('');}
+  if(!list.length){f.innerHTML='<div class="empty">No notable events yet — watching…</div>';return;}
+  const folded=[];const seenT={};
+  list.forEach(e=>{const k=e.title+(e.payload&&e.payload.field||'');if(seenT[k]){seenT[k].n++;}else{seenT[k]={e,n:1};folded.push(seenT[k]);}});
+  f.innerHTML=folded.slice(0,60).map(({e,n})=>{const fl=(e.severity!=='NORMAL')?'<span class="fl">🔥</span>':'';
+    const unc=e.status==='UNCONFIRMED'?'<span class="tag">unconfirmed</span>':'';
+    const gm=n>1?`<span class="tag" title="repeated updates grouped">×${n}</span>`:'';
+    const src=(e.sources&&e.sources[0])||null;
+    const srcTxt=src?`<a class="src" href="${esc(src.url||'#')}" target="_blank" rel="noopener">via ${esc(SOURCE_LABEL[src.source_id]||src.source_id)} ↗</a>`:'';
+    return `<div class="ev ${e.severity}"><div class="t">${fl}<span>${esc(e.title)}</span>${gm}<span class="tag ${e.severity}" style="margin-inline-start:auto">${e.severity}</span>${unc}</div>
+      ${(e.summary_en||e.summary_fa)?`<div class="s">${esc(e.summary_en||e.summary_fa)}</div>`:''}
+      <div class="m">${esc(e.type)} · ${ago(e.created_at)} ${srcTxt}${e.payload&&e.payload.percent!=null?` · <b class="${e.payload.percent>=0?'up':'down'}">${e.payload.percent>=0?'▲':'▼'} ${Math.abs(e.payload.percent).toFixed(1)}%</b>`:''}</div></div>`;}).join('');}
 function renderTicker(){const t=$('#tick');
-  if(!S.ticker.length){t.innerHTML='<span class="pk" style="color:var(--muted)">هنوز تغییر قیمتی ثبت نشده — تیکر پس از اولین تغییر پر می‌شود.</span>';return;}
-  t.innerHTML=S.ticker.map(p=>{const up=(p.percent||0)>=0;return `<span class="pk">${up?'▲':'▼'} <b>${esc(p.name)}</b> <span style="color:var(--muted)">${p.field}</span> <b class="${up?'up':'down'}">${money(p.old)} → ${money(p.new)} (${up?'+':'−'}${Math.abs(p.percent||0).toFixed(1)}%)</b></span>`;}).join('');}
+  if(!S.ticker.length){t.innerHTML='<span class="pk" style="color:var(--muted)">No price changes yet — the ticker fills on the first change.</span>';return;}
+  t.innerHTML=S.ticker.map(p=>{const up=(p.percent||0)>=0;return `<span class="pk">${up?'▲':'▼'} <b>${esc(p.name)}</b> <span style="color:var(--muted)">${esc(p.field)}</span> <b class="${up?'up':'down'}">${money(p.old)} → ${money(p.new)} (${up?'+':'−'}${Math.abs(p.percent||0).toFixed(1)}%)</b></span>`;}).join('');}
 function renderSources(){$('#sources').innerHTML=`<div class="srcgrid">${S.sources.map(s=>{const pend=s.last_success_at?'':'pending';
+  const status=s.last_success_at?'last ok '+ago(s.last_success_at):((s.method==='headless'||s.method==='html')?'awaiting engine':'not run yet');
   return `<div class="src ${s.healthy?'':'bad'} ${pend}"><div class="h"><i></i>${esc(s.id)}</div>
     <small>${s.category} · ${s.method} · trust ${s.trust}</small>
-    <div style="color:var(--muted);font-size:11px;margin-top:4px">${s.last_success_at?'آخرین موفقیت '+ago(s.last_success_at):(s.method==='headless'||s.method==='html'?'در انتظار پیاده‌سازی موتور':'هنوز اجرا نشده')}
+    <div style="color:var(--muted);font-size:11px;margin-top:4px">${status}
     ${s.last_error?`<div style="color:var(--red)">${esc((s.last_error||'').slice(0,120))}</div>`:''}</div></div>`;}).join('')}</div>`;}
-function renderNews(){if(!S.news.length){$('#news').innerHTML='<div class="empty">خبری دریافت نشده.</div>';return;}
+function renderNews(){if(!S.news.length){$('#news').innerHTML='<div class="empty">No news yet.</div>';return;}
   $('#news').innerHTML=`<div class="news">${S.news.map(n=>`<div class="nw"><div class="t">${n.url?`<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title||'')}</a>`:esc(n.title||'')}</div>
-    ${n.summary?`<div class="s">${esc(n.summary)}</div>`:''}<div class="m">${esc(n.source_id)} · ${esc(n.category)} · ${ago(n.published_at||n.first_seen_at)}</div></div>`).join('')}</div>`;}
+    ${n.summary?`<div class="s">${esc(n.summary)}</div>`:''}<div class="m">via ${esc(SOURCE_LABEL[n.source_id]||n.source_id)} · ${esc(n.category)} · ${ago(n.published_at||n.first_seen_at)}</div></div>`).join('')}</div>`;}
 function renderTracker(){const q=($('#q').value||'').toLowerCase();let rows=S.models.filter(m=>!q||m.name.toLowerCase().includes(q)||m.id.toLowerCase().includes(q));
   rows.sort((a,b)=>(b.context_length||0)-(a.context_length||0));
-  $('#tracker').innerHTML=`<table><thead><tr><th>مدل</th><th>خانواده</th><th>context</th><th>ورودی</th><th>خروجی</th><th>ویژگی</th></tr></thead><tbody>${rows.slice(0,300).map(m=>`<tr onclick="openModel('${m.id}')"><td>${esc(m.name)}</td><td><span class="pill" style="color:${m.family_color}">${esc(m.family||'')}</span></td>
+  $('#tracker').innerHTML=`<table><thead><tr><th>Model</th><th>Lab</th><th>context</th><th>input</th><th>output</th><th></th></tr></thead><tbody>${rows.slice(0,300).map(m=>`<tr onclick="openModel('${m.id}')"><td>${esc(m.name)}</td><td><span class="pill" style="color:${m.family_color}">${esc(m.family||'')}</span></td>
     <td class="num">${fmt(m.context_length)}</td><td class="num">${money(m.prompt)}</td><td class="num">${money(m.completion)}</td>
-    <td>${m.is_free?'<span class="pill free">free</span>':''}${m.is_open_weight?'<span class="pill ow">open</span>':''}</td></tr>`).join('')}</tbody></table>`;}
+    <td>${m.lb_rank?`<span class="pill rank">#${m.lb_rank}</span>`:''}${m.is_open_weight?'<span class="pill ow">open</span>':''}${m.is_free?'<span class="pill free">free</span>':''}</td></tr>`).join('')}</tbody></table>`;}
 function renderLeaderboard(){const ow=($('#lb-ow')&&$('#lb-ow').checked);let rows=S.lb.filter(e=>!ow||e.is_open_weight);
-  $('#leaderboard').innerHTML=`<div style="margin-bottom:8px"><label style="color:var(--muted);font-size:12px"><input type="checkbox" id="lb-ow" ${ow?'checked':''}> فقط وزنباز</label></div>
-   <table><thead><tr><th>#</th><th>مدل</th><th>سازنده</th><th>license</th><th>index</th><th>params</th></tr></thead><tbody>
+  $('#leaderboard').innerHTML=`<div style="margin-bottom:8px"><label style="color:var(--muted);font-size:12px"><input type="checkbox" id="lb-ow" ${ow?'checked':''}> open-weight only</label></div>
+   <table><thead><tr><th>#</th><th>Model</th><th>Org</th><th>license</th><th>score</th><th>params</th></tr></thead><tbody>
    ${rows.slice(0,200).map(e=>`<tr><td class="num">${e.rank_overall||''}</td><td>${esc(e.name)}</td><td>${esc(e.organization||'')}</td>
      <td><span class="pill ${e.is_open_weight?'ow':''}">${esc(e.license||'')}</span></td><td class="num">${e.index_general}</td><td class="num">${e.params?Math.round(e.params/1e9)+'B':'–'}</td></tr>`).join('')}</tbody></table>`;
   const cb=$('#lb-ow');if(cb)cb.onchange=renderLeaderboard;}
 
 function connect(){const es=new EventSource('/api/v1/stream');
-  const set=ok=>{['#live','#live2'].forEach(s=>{const el=$(s);el.classList.toggle('ok',ok);el.classList.toggle('bad',!ok);});$('#live-txt').textContent=ok?'زنده':'قطع';};
+  const set=ok=>{['#live','#live2'].forEach(s=>{const el=$(s);el.classList.toggle('ok',ok);el.classList.toggle('bad',!ok);});$('#live-txt').textContent=ok?'live':'down';};
   es.onopen=()=>set(true);es.onerror=()=>set(false);es.addEventListener('hello',()=>set(true));
   es.addEventListener('event',ev=>{try{const e=JSON.parse(ev.data);S.eventsImpt.unshift(e);S.eventsAll.unshift(e);renderFeed();
     if(e.severity==='CRITICAL'&&e.type==='NEW_MODEL')alarm(e);}catch(_){}});}
@@ -431,28 +465,35 @@ function beep(){if(!S.sound)return;try{audio=audio||new (window.AudioContext||wi
 function ping(){if(!S.sound)return;try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();
   const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.value=1300;g.gain.value=0.035;
   o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+0.06);}catch(_){}}
-const impTxt=t=>['','قابل توجه','مهم 🔥','خیلی مهم 🔥🔥'][t]||'';
 function alarm(e){$('#ov').classList.remove('hidden');$('#frame').classList.add('alarm');const p=e.payload||{};
   $('#ov-name').textContent=p.name||e.title;
-  $('#ov-meta').innerHTML=`${esc(p.provider||p.organization||'')} · context <b>${fmt(p.context_length||p.context)}</b> · ورودی <b>${money((p.pricing_per_million||{}).prompt)}</b> · خروجی <b>${money((p.pricing_per_million||{}).completion)}</b> /1M`;beep();}
+  $('#ov-meta').innerHTML=`${esc(p.provider||p.organization||'')} · context <b>${fmt(p.context_length||p.context)}</b> · input <b>${money((p.pricing_per_million||{}).prompt)}</b> · output <b>${money((p.pricing_per_million||{}).completion)}</b> /1M`;beep();}
 $('#ack').onclick=()=>{$('#ov').classList.add('hidden');$('#frame').classList.remove('alarm');};
-$('#sound').onclick=e=>{S.sound=!S.sound;e.target.textContent=S.sound?'🔊 صدا':'🔇 صدا';e.target.classList.toggle('on',S.sound);if(S.sound)beep();};
+$('#sound').onclick=e=>{S.sound=!S.sound;e.target.textContent=S.sound?'🔊 Sound':'🔇 Sound';e.target.classList.toggle('on',S.sound);if(S.sound)beep();};
+
+const HINTS={fresh:'Only recent releases. Rings = time. Gold #N = llm-stats rank. The sweep flashes the models it crosses.',
+  family:'Sector = lab family · radius = time · gold ring = top-10 rank.',open:'Only open-weight models. Hollow dots. Ring = time.',
+  buzz:'Radius = llm-stats score (closer to center = better). Green = open-weight.'};
+function applyHint(){$('#hint').textContent=S.view==='galaxy'?'Each dot is a model: right = pricier, up = higher llm-stats score, size = context.':(HINTS[S.radarMode]||'');}
 
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));t.classList.add('active');S.view=t.dataset.v;
   $('#cwrap').classList.toggle('hidden',!['radar','galaxy'].includes(S.view));
-  $('#modes').classList.toggle('hidden',S.view!=='radar');
-  $('#winbar').classList.toggle('hidden',S.view!=='radar');
+  $('#modes').classList.toggle('hidden',S.view!=='radar');$('#winbar').classList.toggle('hidden',S.view!=='radar');
   ['tracker','leaderboard','news','sources'].forEach(p=>$('#'+p).classList.toggle('hidden',S.view!==p));
   if(S.view==='radar'||S.view==='galaxy')sizeCanvas();
-  if(S.view==='tracker')renderTracker();if(S.view==='leaderboard')renderLeaderboard();if(S.view==='news')renderNews();});
-document.querySelectorAll('.mode').forEach(m=>m.onclick=()=>{document.querySelectorAll('.mode').forEach(x=>x.classList.remove('active'));m.classList.add('active');S.radarMode=m.dataset.m;renderLegend();});
-const wb=$('#winbar');wb.insertAdjacentHTML('beforeend',WINDOWS.map(w=>`<button class="mode ${w.h===S.windowHours?'active':''}" data-w="${w.h}">${w.l}</button>`).join(''));
+  if(S.view==='tracker')renderTracker();if(S.view==='leaderboard')renderLeaderboard();if(S.view==='news')renderNews();
+  applyHint();});
+document.querySelectorAll('.mode').forEach(m=>m.onclick=()=>{document.querySelectorAll('.mode').forEach(x=>x.classList.remove('active'));m.classList.add('active');S.radarMode=m.dataset.m;renderLegend();applyHint();});
+const wb=$('#winbar');
+wb.insertAdjacentHTML('beforeend',WINDOWS.map(w=>`<button class="mode ${w.h===S.windowHours?'active':''}" data-w="${w.h}">${w.l}</button>`).join(''));
+wb.insertAdjacentHTML('beforeend',`<label class="lbl" style="margin-inline-start:8px"><input type="checkbox" id="notable" ${S.notableOnly?'checked':''}> notable only</label>`);
 wb.querySelectorAll('.mode').forEach(b=>b.onclick=()=>{S.windowHours=+b.dataset.w;wb.querySelectorAll('.mode').forEach(x=>x.classList.toggle('active',x===b));});
+$('#notable').onchange=e=>{S.notableOnly=e.target.checked;};
 $('#q').addEventListener('input',renderTracker);
 document.querySelectorAll('.ff').forEach(b=>b.onclick=()=>{S.feedFilter=b.dataset.f;document.querySelectorAll('.ff').forEach(x=>x.classList.toggle('on',x===b));renderFeed();});
 addEventListener('resize',sizeCanvas);
 setInterval(()=>{$('#clock').textContent=new Date().toLocaleTimeString('en-GB');},1000);
-sizeCanvas();loadAll();connect();requestAnimationFrame(loop);setInterval(loadAll,60000);
+sizeCanvas();loadAll();connect();applyHint();requestAnimationFrame(loop);setInterval(loadAll,60000);
 </script>
 </body>
 </html>

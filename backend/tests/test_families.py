@@ -9,13 +9,13 @@ def test_family_mapping():
     assert family_of("google")[0] == "Gemini"
     assert family_of("meta-llama")[0] == "Llama"
     assert family_of("x-ai")[0] == "Grok"
-    assert family_of("deepseek")[0] == "دیپ‌سیک"
-    assert family_of("Alibaba Cloud / Qwen Team")[0] == "کوان"
-    assert family_of("Moonshot AI")[0] == "GLM / Kimi"
-    assert family_of("Mistral AI")[0] == "میسترال"
+    assert family_of("deepseek")[0] == "DeepSeek"
+    assert family_of("Alibaba Cloud / Qwen Team")[0] == "Qwen"
+    assert family_of("Moonshot AI")[0] == "Z.ai / Kimi"
+    assert family_of("Mistral AI")[0] == "Mistral"
 
 
 def test_unknown_falls_back():
     name, color = family_of("some-unknown-lab")
-    assert name == "سایر"
+    assert name == "Other"
     assert name in family_names()

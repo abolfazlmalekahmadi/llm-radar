@@ -27,7 +27,7 @@ log = get_logger("llmradar.api")
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 LB_SOURCE = "llm_stats_leaderboard"
-FAMOUS_FAMILIES = {"ChatGPT", "Claude", "Gemini", "Grok", "Llama", "دیپ‌سیک", "کوان", "GLM / Kimi", "میسترال"}
+FAMOUS_FAMILIES = {"ChatGPT", "Claude", "Gemini", "Grok", "Llama", "DeepSeek", "Qwen", "Z.ai / Kimi", "Mistral"}
 
 
 def _importance(rank: int | None, fam: str, is_open_weight: bool | None) -> int:
@@ -166,6 +166,10 @@ def serialize_event(e: Event) -> dict[str, Any]:
         "title": e.title, "summary_fa": e.summary_fa, "summary_en": e.summary_en,
         "model_id": e.model_id, "confidence": e.confidence, "sources_count": e.sources_count,
         "payload": e.payload, "created_at": _iso(e.created_at),
+        "sources": [
+            {"source_id": s.source_id, "url": s.url, "trust": s.trust, "is_primary": s.is_primary}
+            for s in e.sources
+        ],
     }
 
 
