@@ -190,7 +190,7 @@ td.num{font-family:var(--mono)}
 
 <script>
 const $=s=>document.querySelector(s), cv=$('#cv'), ctx=cv.getContext('2d'), TAU=Math.PI*2;
-const S={models:[],lb:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[],wn:null,providers:[],families:[],view:'radar',radarMode:'fresh',windowHours:168,sound:false,blips:[],feedFilter:'impt'};
+const S={models:[],lb:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[],wn:null,providers:[],families:[],view:'radar',radarMode:'fresh',windowHours:168,sound:false,blips:[],hits:{},feedFilter:'impt'};
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt=n=>n==null?'–':(n>=1000?n.toLocaleString('en-US'):n);
 const money=n=>n==null?'–':'$'+(n<0.01?n.toPrecision(2):+n.toFixed(4));
@@ -221,9 +221,11 @@ async function loadAll(){
 
 /* ---------- normalize datasets ---------- */
 const nm=m=>({id:m.id,name:m.name,sub:m.provider,context:m.context_length,price:m.prompt,priceOut:m.completion,
-  created:m.created,family:m.family,color:m.family_color,open:m.is_open_weight,free:m.is_free,idx:null});
+  created:m.created,family:m.family,color:m.family_color,open:m.is_open_weight,free:m.is_free,idx:null,
+  rank:m.lb_rank==null?null:m.lb_rank,index:m.lb_index==null?null:m.lb_index,imp:m.importance||0});
 const nl=e=>({id:null,name:e.name,sub:e.organization,context:e.context,price:e.input_price,priceOut:e.output_price,
-  created:e.release_date,family:e.family,color:e.family_color,open:e.is_open_weight,free:false,idx:e.index_general,rank:e.rank_overall});
+  created:e.release_date,family:e.family,color:e.family_color,open:e.is_open_weight,free:false,idx:e.index_general,rank:e.rank_overall,
+  imp:e.rank_overall==null?0:(e.rank_overall<=3?3:e.rank_overall<=10?2:e.rank_overall<=30?1:0)});
 
 function famMap(items){const m={};items.forEach(i=>{if(i.family)m[i.family]=i.family_color||'#94a3b8';});return m;}
 function renderLegend(){
@@ -243,7 +245,7 @@ function baseRings(w,h,R,cx,cy){const g=ctx.createRadialGradient(cx,cy,10,cx,cy,
   ctx.beginPath();ctx.arc(cx,cy,R+40,0,TAU);ctx.fill();
   ctx.strokeStyle='rgba(34,211,238,.15)';ctx.lineWidth=1;
   for(let i=1;i<=4;i++){ctx.beginPath();ctx.arc(cx,cy,R*i/4,0,TAU);ctx.stroke();}}
-function sweep(cx,cy,R,t){const a=((reduce?0:t/1000*0.9)%TAU)-Math.PI/2;
+function sweep(cx,cy,R,t,a){a=(a===undefined)?((reduce?0:t/1000*0.9)%TAU)-Math.PI/2:a;
   for(let i=0;i<46;i++){const aa=a-i*0.016,al=(1-i/46)*.5;
     ctx.strokeStyle='rgba(34,211,238,'+al.toFixed(3)+')';ctx.lineWidth=i<4?2:1;
     ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(aa)*R,cy+Math.sin(aa)*R);ctx.stroke();}}
@@ -283,24 +285,32 @@ function drawRadar(t){
   const per={};fams.forEach(f=>per[f]=items.filter(i=>i.family===f).length);
   const seen={};
   const newest=[...items].sort((a,b)=>new Date(b.created||0)-new Date(a.created||0)).slice(0,6).map(i=>i.id);
+  const swAng=((reduce?0:t/1000*0.9)%TAU)-Math.PI/2;
   items.forEach(it=>{
     const fi=idx(it.family), seenI=(seen[it.family]=(seen[it.family]||0)+1);
     const a=fi*sw-Math.PI/2+sw*((seenI-0.5)/Math.max(per[it.family],1));
     const r=R*radFor(it.created,now,minTs,maxTs);
     const x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;
     const isNew=ageHours(it.created,now)<24;
+    const d=Math.abs(((swAng-a+Math.PI*3)%TAU)-Math.PI);
+    if(d<0.07&&(!S.hits[it.id]||t-S.hits[it.id]>800)){S.hits[it.id]=t;if(S.sound&&(isNew||it.imp>=2))ping();}
     if(isNew){ctx.beginPath();ctx.arc(x,y,4.5+2*Math.sin(t/300),0,TAU);ctx.strokeStyle='rgba(245,158,11,'+(0.6+0.35*Math.sin(t/300))+')';ctx.lineWidth=1.5;ctx.stroke();}
-    const sz=Math.max(3,Math.min(8,Math.log10((it.context||1000))/1.25));
+    const sz=Math.max(3,Math.min(8,Math.log10((it.context||1000))/1.25))*(it.imp>=2?1.25:1);
+    if(it.imp>=2){ctx.beginPath();ctx.arc(x,y,sz+3,0,TAU);ctx.strokeStyle=it.imp>=3?'rgba(255,215,80,.95)':'rgba(245,215,80,.6)';ctx.lineWidth=1.4;ctx.stroke();}
     if(S.radarMode==='open'){ctx.beginPath();ctx.arc(x,y,sz,0,TAU);ctx.strokeStyle=it.color;ctx.lineWidth=1.8;ctx.stroke();S.blips.push({x,y,item:it,sz});}
     else pushBlip(x,y,it,sz);
+    const h=S.hits[it.id];
+    if(h&&t-h<800){const k=(t-h)/800;ctx.beginPath();ctx.arc(x,y,sz+2+k*20,0,TAU);ctx.strokeStyle='rgba(255,255,255,'+((1-k)*0.85).toFixed(2)+')';ctx.lineWidth=1.6;ctx.stroke();}
     if(S.radarMode==='fresh'&&newest.includes(it.id)){
       const right=x>=cx,lx=x+(right?14:-14),ly=y-2;
       ctx.strokeStyle='rgba(219,229,243,.45)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(lx+(right?-6:6),ly);ctx.stroke();
       ctx.fillStyle='#fff';ctx.font='11px Vazirmatn';ctx.textAlign=right?'left':'right';
-      ctx.fillText(it.name.slice(0,30),lx,ly);ctx.textAlign='right';
+      const nmTxt=it.name.slice(0,28);ctx.fillText(nmTxt,lx,ly);
+      if(it.rank){const wd=ctx.measureText(nmTxt).width+8;ctx.fillStyle='#f5d750';ctx.fillText('#'+it.rank,right?lx+wd:lx-wd,ly);}
+      ctx.textAlign='right';
     }
   });
-  sweep(cx,cy,R,t);
+  sweep(cx,cy,R,t,swAng);
   ctx.fillStyle='rgba(107,122,147,.9)';ctx.textAlign='right';
   ctx.fillText(`${items.length} مدل · ${win.l} · اندازه = context`,w-14,h-12);ctx.textAlign='right';
 }
@@ -346,6 +356,8 @@ cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect(),mx=e.clie
       <div>context: <b>${fmt(m.context)}</b></div>
       <div>ورودی: <b>${money(m.price)}</b> · خروجی: <b>${money(m.priceOut)}</b> /1M</div>
       ${m.idx!=null?`<div>index: <b>${m.idx}</b>${m.rank?` · رتبه #${m.rank}`:''}</div>`:''}
+      ${m.rank?`<div>رتبه در لیدربورد: <b style="color:#f5d750">#${m.rank}</b>${m.index!=null?` · index ${m.index}`:''}</div>`:''}
+      ${m.imp>=1?`<div style="color:#f5d750">${impTxt(m.imp)}</div>`:''}
       ${m.open?'<span class="pill ow">وزن‌باز</span>':''}${m.free?'<span class="pill free">رایگان</span>':''}`;}
   else tip.classList.add('hidden');cv.style.cursor=best?'pointer':'default';});
 cv.addEventListener('click',()=>{const tip=$('#tip');if(tip.classList.contains('hidden'))return;const b=S.blips[0];if(b&&b.item.id)openModel(b.item.id);});
@@ -373,7 +385,7 @@ window.openModel=openModel;
 function renderWhatsNew(){
   const wn=S.wn;const box=$('#whatsnew');if(!wn){return;}
   const parts=[];
-  (wn.models||[]).slice(0,12).forEach(m=>parts.push(`<span class="wn"><span class="d" style="background:${m.family_color}"></span>${esc(m.name)} · ${ago(m.created)}${m.is_open_weight?' <b style="color:var(--violet)">وزن‌باز</b>':''}</span>`));
+  (wn.models||[]).slice(0,12).forEach(m=>parts.push(`<span class="wn"><span class="d" style="background:${m.family_color}"></span>${esc(m.name)}${m.lb_rank?` <b style="color:#f5d750">#${m.lb_rank}</b>`:''} · ${ago(m.created)}${m.is_open_weight?' <b style="color:var(--violet)">وزن‌باز</b>':''}</span>`));
   (wn.open_weight_board||[]).slice(0,8).forEach(e=>parts.push(`<span class="wn"><span class="d" style="background:${e.family_color}"></span>${esc(e.name)} · ${esc(e.organization||'')} · idx ${e.index_general} <b style="color:var(--green)">وزن‌باز</b></span>`));
   box.innerHTML=`<span class="wn-lbl">🆕 تازه‌ها (۷۲ ساعت)</span>`+(parts.length?parts.join(''):'<span class="wn">چیز تازه‌ای نیست</span>');
 }
@@ -416,6 +428,10 @@ function connect(){const es=new EventSource('/api/v1/stream');
 let audio;
 function beep(){if(!S.sound)return;try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();
   [0,0.18,0.36].forEach(d=>{const o=audio.createOscillator(),g=audio.createGain();o.type='square';o.frequency.value=880;g.gain.value=0.06;o.connect(g);g.connect(audio.destination);o.start(audio.currentTime+d);o.stop(audio.currentTime+d+0.12);});}catch(_){}}
+function ping(){if(!S.sound)return;try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+  const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.value=1300;g.gain.value=0.035;
+  o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+0.06);}catch(_){}}
+const impTxt=t=>['','قابل توجه','مهم 🔥','خیلی مهم 🔥🔥'][t]||'';
 function alarm(e){$('#ov').classList.remove('hidden');$('#frame').classList.add('alarm');const p=e.payload||{};
   $('#ov-name').textContent=p.name||e.title;
   $('#ov-meta').innerHTML=`${esc(p.provider||p.organization||'')} · context <b>${fmt(p.context_length||p.context)}</b> · ورودی <b>${money((p.pricing_per_million||{}).prompt)}</b> · خروجی <b>${money((p.pricing_per_million||{}).completion)}</b> /1M`;beep();}

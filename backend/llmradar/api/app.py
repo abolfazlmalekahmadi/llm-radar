@@ -18,6 +18,7 @@ from ..config import get_settings
 from ..db import get_db, get_sessionmaker
 from ..families import family_of
 from ..logging_setup import get_logger, setup_logging
+from ..matching import build_index, importance_tier, match
 from ..models import Event, LeaderboardEntry, Model, ModelEndpoint, ModelHistory, RawItem, Source
 from ..normalize import price_table_per_million
 from .docs_limits import FREE_TIER_NOTE
@@ -25,6 +26,15 @@ from .docs_limits import FREE_TIER_NOTE
 log = get_logger("llmradar.api")
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+LB_SOURCE = "llm_stats_leaderboard"
+FAMOUS_FAMILIES = {"ChatGPT", "Claude", "Gemini", "Grok", "Llama", "دیپ‌سیک", "کوان", "GLM / Kimi", "میسترال"}
+
+
+def _importance(rank: int | None, fam: str, is_open_weight: bool | None) -> int:
+    t = importance_tier(rank)
+    if t == 0 and (is_open_weight or fam in FAMOUS_FAMILIES):
+        t = 1
+    return t
 
 
 @asynccontextmanager
@@ -251,10 +261,16 @@ def radar(session: Session = Depends(get_db), limit: int = Query(400, ge=1, le=1
     rows = session.scalars(
         select(Model).where(Model.active.is_(True)).order_by(Model.created.desc()).limit(limit)
     ).all()
+    lb_entries = session.scalars(
+        select(LeaderboardEntry).where(LeaderboardEntry.source_id == LB_SOURCE)
+    ).all()
+    lb_index = build_index(lb_entries)
     items = []
     for m in rows:
         pm = m.pricing_per_million or {}
         fam, color = family_of(m.provider)
+        e = match(m.canonical_name, lb_index)
+        lb_rank = e.rank_overall if e else None
         items.append({
             "id": m.id, "name": m.canonical_name, "provider": m.provider,
             "family": fam, "family_color": color,
@@ -262,6 +278,9 @@ def radar(session: Session = Depends(get_db), limit: int = Query(400, ge=1, le=1
             "prompt": pm.get("prompt"), "completion": pm.get("completion"),
             "is_free": m.is_free, "is_open_weight": m.is_open_weight,
             "score": _elo(m), "modality": m.modality,
+            "lb_rank": lb_rank, "lb_index": e.index_general if e else None,
+            "lb_open": e.is_open_weight if e else None,
+            "importance": _importance(lb_rank, fam, m.is_open_weight),
         })
     providers = sorted({i["provider"] for i in items if i["provider"]})
     families = sorted({i["family"] for i in items})
@@ -466,14 +485,20 @@ def whats_new(session: Session = Depends(get_db), hours: int = Query(48, ge=1, l
         select(Model).where(Model.active.is_(True), Model.created >= cut).order_by(Model.created.desc()).limit(50)
     ).all()
     models = []
+    lb_index = build_index(session.scalars(
+        select(LeaderboardEntry).where(LeaderboardEntry.source_id == LB_SOURCE)
+    ).all())
     for m in rows:
         pm = m.pricing_per_million or {}
         fam, color = family_of(m.provider)
+        e = match(m.canonical_name, lb_index)
         models.append({
             "id": m.id, "name": m.canonical_name, "provider": m.provider,
             "family": fam, "family_color": color, "created": _iso(m.created),
             "context_length": m.context_length, "prompt": pm.get("prompt"),
             "completion": pm.get("completion"), "is_open_weight": m.is_open_weight, "is_free": m.is_free,
+            "lb_rank": e.rank_overall if e else None, "lb_index": e.index_general if e else None,
+            "importance": _importance(e.rank_overall if e else None, fam, m.is_open_weight),
         })
     cut_date = (now - dt.timedelta(days=60)).date().isoformat()
     board = session.scalars(
