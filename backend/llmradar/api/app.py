@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -37,6 +37,47 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.get("/", include_in_schema=False)
+def index(session: Session = Depends(get_db)) -> HTMLResponse:
+    """Tiny landing page so bringing the stack up shows something useful."""
+    models = session.scalar(select(func.count()).select_from(Model)) or 0
+    endpoints = session.scalar(select(func.count()).select_from(ModelEndpoint)) or 0
+    sources = session.scalar(select(func.count()).select_from(Source)) or 0
+    events = session.scalar(select(func.count()).select_from(Event)) or 0
+    html = f"""<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Radar</title>
+<style>
+ body{{margin:0;background:#05070d;color:#dbe4f0;font:15px/1.7 system-ui,Vazirmatn,sans-serif}}
+ .w{{max-width:760px;margin:0 auto;padding:48px 20px}}
+ h1{{font-size:26px;margin:0 0 4px}} .sub{{color:#7c8aa0;margin-bottom:28px}}
+ .n{{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:26px}}
+ .c{{background:#0c1220;border:1px solid #172036;border-radius:12px;padding:14px 18px;min-width:120px}}
+ .c b{{display:block;font:600 24px ui-monospace,monospace;color:#57e6d9}}
+ .c span{{color:#7c8aa0;font-size:12px}}
+ a{{color:#8ad7ff;text-decoration:none}} a:hover{{text-decoration:underline}}
+ ul{{list-style:none;padding:0}} li{{padding:6px 0;border-bottom:1px solid #101828}}
+ code{{background:#0c1220;border:1px solid #172036;border-radius:6px;padding:1px 6px;font-size:12px}}
+</style></head><body><div class="w">
+<h1>🛰️ LLM Radar</h1><div class="sub">ایستگاه فرماندهی زندهٔ دنیای LLM — backend بالا آمد.</div>
+<div class="n">
+ <div class="c"><b>{models}</b><span>models</span></div>
+ <div class="c"><b>{endpoints}</b><span>provider endpoints</span></div>
+ <div class="c"><b>{sources}</b><span>sources</span></div>
+ <div class="c"><b>{events}</b><span>events</span></div>
+</div>
+<ul>
+ <li><a href="/docs">/docs</a> — OpenAPI</li>
+ <li><a href="/health">/health</a> · <a href="/api/v1/stats">/api/v1/stats</a></li>
+ <li><a href="/api/v1/models?limit=20">/api/v1/models</a> · <a href="/api/v1/models?free=true">free models</a></li>
+ <li><a href="/api/v1/sources">/api/v1/sources</a> · <a href="/api/v1/events">/api/v1/events</a></li>
+ <li><a href="/api/v1/stream">/api/v1/stream</a> — SSE</li>
+</ul>
+<p class="sub">یک مدل: <code>/api/v1/models/&lt;author&gt;/&lt;slug&gt;</code></p>
+</div></body></html>"""
+    return HTMLResponse(html)
 
 
 # ---------------------------------------------------------------------------
