@@ -36,6 +36,24 @@ def test_bootstrap_never_alerts(session):
     assert session.scalar(select(func.count()).select_from(Event)) == 0
 
 
+def test_board_new_model_and_dark_horse(session):
+    made = ev.generate_board_new_model_events(session, [
+        {"model_key": "acme/secret-1", "name": "Secret 1", "organization": "acme", "is_open_weight": False,
+         "index_general": 57.0, "rank_overall": 8, "params": None, "dark_horse": True},
+        {"model_key": "openai/x", "name": "GPT X", "organization": "openai", "is_open_weight": False,
+         "index_general": 40.0, "rank_overall": 60, "params": None, "dark_horse": False},
+        {"model_key": "nobody/z", "name": "Z", "organization": "nobody", "is_open_weight": False,
+         "index_general": 20.0, "rank_overall": 300, "params": None, "dark_horse": False},
+    ])
+    titles = [e.title for e in made]
+    assert "Dark horse: Secret 1" in titles
+    dh = next(e for e in made if e.title.startswith("Dark horse:"))
+    assert dh.severity == "CRITICAL" and dh.payload["dark_horse"] is True
+    assert "New model (leaderboard signal): GPT X" in titles
+    # unknown lab with no dark-horse flag is ignored
+    assert all("nobody" not in (e.payload or {}).get("organization", "") for e in made)
+
+
 def test_price_change_event(session):
     m = _model(session, "acme/x", "acme")
     h = ModelHistory(model_id=m.id, field="pricing.completion", old_value=2.0, new_value=3.0)

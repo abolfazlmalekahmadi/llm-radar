@@ -179,11 +179,15 @@ class LmStatsIngestor:
                     "index_general": _f(e.get("index_general")), "is_open_weight": ow,
                 })
             if had and is_new:
+                org = e.get("organization")
+                idx = _f(e.get("index_general"))
+                dark = (not event_engine._org_known(org)) and (((new_rank or 9999) <= 40) or ((idx or 0) >= 55))
                 signals.append({
-                    "model_key": key, "name": e.get("name") or key, "organization": e.get("organization"),
+                    "model_key": key, "name": e.get("name") or key, "organization": org,
                     "license": e.get("license"), "is_open_weight": ow,
-                    "index_general": _f(e.get("index_general")),
+                    "index_general": idx,
                     "rank_overall": new_rank, "params": _i(e.get("params")),
+                    "dark_horse": dark,
                 })
 
             self._assign(row, e, ow, new_rank, prev_rank)

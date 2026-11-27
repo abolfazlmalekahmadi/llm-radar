@@ -247,22 +247,32 @@ def generate_leaderboard_events(session: Session, changes: Iterable[dict[str, An
 
 
 def generate_board_new_model_events(session: Session, entries: Iterable[dict[str, Any]]) -> list[Event]:
-    """A brand-new board row from a famous org or an open-weight drop → UNCONFIRMED signal."""
+    """A brand-new board row from a famous org, an open-weight drop, or a dark-horse lab."""
     out: list[Event] = []
     for e in entries:
-        if not (e.get("is_open_weight") or _org_known(e.get("organization"))):
+        dark = bool(e.get("dark_horse"))
+        if not (e.get("is_open_weight") or _org_known(e.get("organization")) or dark):
             continue
+        rank = e.get("rank_overall")
         tag = "open-weight" if e.get("is_open_weight") else "proprietary"
+        if dark:
+            sev = "CRITICAL" if (rank or 9999) <= 10 else "MAJOR"
+            title = f"Dark horse: {e['name']}"
+            summary = f"{tag} · unknown lab «{e.get('organization') or '?'}» · llm-stats #{rank} · index {e.get('index_general')}"
+        else:
+            sev = "MAJOR"
+            title = f"New model (leaderboard signal): {e['name']}"
+            summary = f"{tag} · {e.get('organization') or '?'} · index {e.get('index_general')}"
         ev = _add(
-            session, type_="NEW_MODEL", severity="MAJOR",
+            session, type_="NEW_MODEL", severity=sev,
             dedup_key=f"NEW_MODEL_SIGNAL:{e['model_key']}",
-            title=f"New model (leaderboard signal): {e['name']}",
-            summary_en=f"{tag} · {e.get('organization') or '?'} · index {e.get('index_general')}",
+            title=title,
+            summary_en=summary,
             payload={
                 "model_key": e["model_key"], "name": e["name"], "organization": e.get("organization"),
                 "license": e.get("license"), "is_open_weight": e.get("is_open_weight"),
-                "index_general": e.get("index_general"), "rank_overall": e.get("rank_overall"),
-                "params": e.get("params"), "unconfirmed": True, "from": "llm-stats",
+                "index_general": e.get("index_general"), "rank_overall": rank,
+                "params": e.get("params"), "dark_horse": dark, "unconfirmed": True, "from": "llm-stats",
             },
             is_confirmed=False, trust=8, source_id="llm_stats_leaderboard",
         )
