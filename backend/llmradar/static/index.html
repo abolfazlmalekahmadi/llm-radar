@@ -103,6 +103,10 @@ canvas{width:100%;height:100%;display:block;background:#08111c}
 .pk{display:inline-flex;gap:8px;align-items:center;font-size:12px}.pk b{font-family:var(--mono)}
 .up{color:var(--green)}.down{color:var(--red)}
 .panel{flex:1;overflow:auto;padding:14px}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:2;background:var(--bg)}
+.sel{background:var(--panel);border:1px solid var(--border2);color:var(--txt);border-radius:9px;padding:7px 11px;font:13px Inter;cursor:pointer}
+.sel:hover{border-color:var(--cyan)}.sel:focus{outline:none;border-color:var(--cyan)}
+.cnt{color:var(--muted);font-size:12px;margin-inline-start:auto;font-family:var(--mono)}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
 th{position:sticky;top:0;background:var(--panel2);color:var(--muted);cursor:pointer;font-weight:500;z-index:1}
@@ -213,7 +217,7 @@ td.num{font-family:var(--mono)}
 
 <script>
 const $=s=>document.querySelector(s), cv=$('#cv'), ctx=cv.getContext('2d'), TAU=Math.PI*2;
-const S={models:[],lb:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[],wn:null,view:'radar',radarMode:'tiers',windowHours:168,notableOnly:true,sound:false,blips:[],hits:{},feedFilter:'impt',galaxyFocus:null,galaxyBlobs:[],featured:null,featHist:[],lastMove:0,noticed:false};
+const S={models:[],lb:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[],wn:null,view:'radar',radarMode:'tiers',windowHours:168,notableOnly:true,sound:false,blips:[],hits:{},feedFilter:'impt',galaxyFocus:null,galaxyBlobs:[],featured:null,featHist:[],lastMove:0,noticed:false,tf:{lab:'all',type:'all',sort:'newest'}};
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt=n=>n==null?'–':(n>=1000?n.toLocaleString('en-US'):n);
 const money=n=>n==null?'–':'$'+(n<0.01?n.toPrecision(2):+n.toFixed(4));
@@ -673,11 +677,51 @@ function renderSources(){$('#sources').innerHTML=`<div class="srcgrid">${S.sourc
 function renderNews(){if(!S.news.length){$('#news').innerHTML='<div class="empty">No news yet.</div>';return;}
   $('#news').innerHTML=`<div class="news">${S.news.map(n=>`<div class="nw"><div class="t">${n.url?`<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title||'')}</a>`:esc(n.title||'')}</div>
     ${n.summary?`<div class="s">${esc(n.summary)}</div>`:''}<div class="m">via ${esc(SOURCE_LABEL[n.source_id]||n.source_id)} · ${esc(n.category)} · ${ago(n.published_at||n.first_seen_at)}</div></div>`).join('')}</div>`;}
-function renderTracker(){const q=($('#q').value||'').toLowerCase();let rows=S.models.filter(m=>!q||m.name.toLowerCase().includes(q)||m.id.toLowerCase().includes(q));
-  rows.sort((a,b)=>(b.context_length||0)-(a.context_length||0));
-  $('#tracker').innerHTML=`<table><thead><tr><th>Model</th><th>Lab</th><th>context</th><th>input</th><th>output</th><th></th></tr></thead><tbody>${rows.slice(0,300).map(m=>`<tr onclick="openModel('${m.id}')"><td>${esc(m.name)}</td><td><span class="pill" style="color:${m.family_color}">${esc(m.family||'')}</span></td>
-    <td class="num">${fmt(m.context_length)}</td><td class="num">${money(m.prompt)}</td><td class="num">${money(m.completion)}</td>
-    <td>${m.lb_rank?`<span class="pill rank">#${m.lb_rank}</span>`:''}${m.is_open_weight?'<span class="pill ow">open</span>':''}${m.is_free?'<span class="pill free">free</span>':''}</td></tr>`).join('')}</tbody></table>`;}
+function renderTracker(){
+  const q=($('#q').value||'').toLowerCase();
+  const f=S.tf||(S.tf={lab:'all',type:'all',sort:'newest'});
+  let rows=(S.models||[]).slice();
+  if(q)rows=rows.filter(m=>((m.name||'')+' '+(m.id||'')+' '+(m.provider||'')).toLowerCase().includes(q));
+  if(f.lab!=='all')rows=rows.filter(m=>m.family===f.lab);
+  if(f.type==='open')rows=rows.filter(m=>m.is_open_weight);
+  else if(f.type==='closed')rows=rows.filter(m=>!m.is_open_weight);
+  else if(f.type==='free')rows=rows.filter(m=>m.is_free);
+  else if(f.type==='tools')rows=rows.filter(m=>(m.supported_parameters||[]).includes('tools'));
+  else if(f.type==='reasoning')rows=rows.filter(m=>(m.supported_parameters||[]).includes('reasoning'));
+  else if(f.type==='ranked')rows=rows.filter(m=>m.lb_rank!=null);
+  const num=(v,d)=>(v==null?d:v);
+  const sorts={
+    newest:(a,b)=>new Date(utcify(b.created||0))-new Date(utcify(a.created||0)),
+    rank:(a,b)=>num(a.lb_rank,1e9)-num(b.lb_rank,1e9),
+    context:(a,b)=>(b.context_length||0)-(a.context_length||0),
+    big:(a,b)=>num(b.lb_params,0)-num(a.lb_params,0),
+    inprice:(a,b)=>num(a.prompt,1e9)-num(b.prompt,1e9),
+    outprice:(a,b)=>num(a.completion,1e9)-num(b.completion,1e9),
+    name:(a,b)=>String(a.name).localeCompare(String(b.name)),
+  };
+  rows.sort(sorts[f.sort]||sorts.newest);
+  const labs=[...new Set((S.models||[]).map(m=>m.family).filter(Boolean))].sort();
+  const opt=(v,l,cur)=>`<option value="${v}"${cur===v?' selected':''}>${l}</option>`;
+  const bar=`<div class="toolbar">
+    <select id="t-lab" class="sel">${opt('all','All labs',f.lab)}${labs.map(l=>opt(l,l,f.lab)).join('')}</select>
+    <select id="t-type" class="sel">${opt('all','All types',f.type)}${opt('open','Open-weight',f.type)}${opt('closed','Proprietary',f.type)}${opt('free','Free tier',f.type)}${opt('tools','Tool use',f.type)}${opt('reasoning','Reasoning',f.type)}${opt('ranked','Ranked on llm-stats',f.type)}</select>
+    <select id="t-sort" class="sel">${opt('newest','Newest first',f.sort)}${opt('rank','Best rank',f.sort)}${opt('big','Largest model',f.sort)}${opt('context','Largest context',f.sort)}${opt('inprice','Cheapest input',f.sort)}${opt('outprice','Cheapest output',f.sort)}${opt('name','Name A–Z',f.sort)}</select>
+    <span class="cnt">${rows.length} model${rows.length===1?'':'s'}${rows.length>400?' · showing first 400':''}</span></div>`;
+  const body=rows.slice(0,400).map(m=>{const p=(m.supported_parameters||[]);
+    return `<tr onclick="openModel('${m.id}')"><td>${esc(m.name)}${m.is_free?' <span class="pill free">free</span>':''}${m.is_open_weight?' <span class="pill ow">open</span>':''}${p.includes('tools')?' <span class="pill">tools</span>':''}</td>
+      <td><span class="pill" style="color:${m.family_color||'#94a3b8'}">${esc(m.family||'')}</span></td>
+      <td class="num">${fmt(m.lb_params?Math.round(m.lb_params/1e9)+'B':null)}</td>
+      <td class="num">${fmt(m.context_length)}</td>
+      <td class="num">${money(m.prompt)}</td>
+      <td class="num">${money(m.completion)}</td>
+      <td class="num" style="color:var(--muted)">${(m.created||'').slice(0,10)}</td>
+      <td>${m.lb_rank?`<span class="pill rank">#${m.lb_rank}</span>`:'–'}</td></tr>`;}).join('');
+  $('#tracker').innerHTML=bar+`<table><thead><tr><th>Model</th><th>Lab</th><th>size</th><th>context</th><th>input /1M</th><th>output /1M</th><th>released</th><th>rank</th></tr></thead><tbody>${body||'<tr><td colspan="8" class="empty">No models match these filters.</td></tr>'}</tbody></table>`;
+  const lb=$('#t-lab'),ty=$('#t-type'),so=$('#t-sort');
+  if(lb)lb.onchange=e=>{f.lab=e.target.value;renderTracker();};
+  if(ty)ty.onchange=e=>{f.type=e.target.value;renderTracker();};
+  if(so)so.onchange=e=>{f.sort=e.target.value;renderTracker();};
+}
 function renderLeaderboard(){const ow=($('#lb-ow')&&$('#lb-ow').checked);let rows=S.lb.filter(e=>!ow||e.is_open_weight);
   $('#leaderboard').innerHTML=`<div style="margin-bottom:8px"><label style="color:var(--muted);font-size:12px"><input type="checkbox" id="lb-ow" ${ow?'checked':''}> open-weight only</label></div>
    <table><thead><tr><th>#</th><th>Model</th><th>Org</th><th>license</th><th>score</th><th>params</th></tr></thead><tbody>

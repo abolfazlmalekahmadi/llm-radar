@@ -282,6 +282,7 @@ def radar(session: Session = Depends(get_db), limit: int = Query(400, ge=1, le=1
             "prompt": pm.get("prompt"), "completion": pm.get("completion"),
             "is_free": m.is_free, "is_open_weight": m.is_open_weight,
             "score": _elo(m), "modality": m.modality,
+            "supported_parameters": m.supported_parameters,
             "lb_rank": lb_rank, "lb_index": e.index_general if e else None,
             "lb_open": e.is_open_weight if e else None,
             "lb_params": e.params if e else None,
