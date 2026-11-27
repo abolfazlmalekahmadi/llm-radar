@@ -7,6 +7,7 @@ classifier plugs in here later without changing the callers.
 
 from __future__ import annotations
 
+import datetime as dt
 from collections.abc import Iterable
 from typing import Any
 
@@ -38,6 +39,33 @@ MAJOR_WORDS = (
 
 def big_lab(provider: str) -> bool:
     return (provider or "").lower() in BIG_LABS
+
+
+# A model that was already released more than this many days ago is a catalogue
+# back-fill (an old model that only just showed up in a source), not a new drop —
+# so it must not raise a NEW_MODEL alert (e.g. Kimi K2 0711 appearing today).
+NEW_MODEL_MAX_AGE_DAYS = 60
+
+
+def _is_fresh_release(created: Any) -> bool:
+    """True when a model's release is recent (or unknown, which we cannot rule out)."""
+    if created is None:
+        return True
+    if isinstance(created, str):
+        raw = created.strip().replace("Z", "+00:00")
+        try:
+            created = dt.datetime.fromisoformat(raw)
+        except ValueError:
+            return True
+    if not isinstance(created, dt.datetime):
+        if isinstance(created, dt.date):
+            created = dt.datetime(created.year, created.month, created.day, tzinfo=dt.timezone.utc)
+        else:
+            return True
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=dt.timezone.utc)
+    age = (now_utc() - created).days
+    return age <= NEW_MODEL_MAX_AGE_DAYS
 
 
 def _pct(old: Any, new: Any) -> float | None:
@@ -100,6 +128,8 @@ def generate_new_model_events(session: Session, model_ids: Iterable[str], alert:
         m = session.get(Model, mid)
         if m is None:
             continue
+        if not _is_fresh_release(m.created):
+            continue  # an old model that only just entered the catalogue
         if big_lab(m.provider) or m.is_open_weight:
             sev = "CRITICAL"
         elif (m.context_length or 0) >= 200_000:
@@ -252,6 +282,9 @@ def generate_board_new_model_events(session: Session, entries: Iterable[dict[str
     for e in entries:
         dark = bool(e.get("dark_horse"))
         if not (e.get("is_open_weight") or _org_known(e.get("organization")) or dark):
+            continue
+        # A back-filled old model is not a new drop (dark horses we always surface).
+        if not dark and not _is_fresh_release(e.get("release_date")):
             continue
         rank = e.get("rank_overall")
         tag = "open-weight" if e.get("is_open_weight") else "proprietary"

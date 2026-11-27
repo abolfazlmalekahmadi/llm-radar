@@ -264,9 +264,7 @@ def list_models(
 def radar(session: Session = Depends(get_db), limit: int = Query(400, ge=1, le=1000)) -> dict[str, Any]:
     """Compact model list for the radar/galaxy visualisations."""
     rows = session.scalars(
-        select(Model).where(Model.active.is_(True))
-        .order_by(func.coalesce(Model.first_seen_at, Model.created).desc())
-        .limit(limit)
+        select(Model).where(Model.active.is_(True)).order_by(Model.created.desc()).limit(limit)
     ).all()
     lb_entries = session.scalars(
         select(LeaderboardEntry).where(LeaderboardEntry.source_id == LB_SOURCE)
@@ -449,6 +447,12 @@ _RELEASE_WORDS = (
     "is here", "goes live", "rolled out", "introduc", "unveil", "now live", "publicly available",
 )
 _RUMOR_WORDS = ("leak", "leaked", "rumor", "rumour", "reportedly", "allegedly", "spotted", "circulating", "teaser")
+_OPEN_WORDS = (
+    "open-source", "open source", "open-sourced", "open sourced", "open weights", "open-weight",
+    "apache 2", "apache-2", "mit license", "gguf", "weights released", "released the weights",
+    "released its weights", "the weights are", "weights are now", "hugging face", "huggingface",
+    "on ollama", "safetensors", "checkpoints released",
+)
 _FAMILY_RE = re.compile(
     r"\b(gpt[-\s]?\d[\w.]*|claude[\s-][a-z0-9.]{2,12}|gemini[\s-]\d[\w.]*|grok[\s-]?\d?[\w.]*|"
     r"llama[\s-]?\d[\w.]*|qwen[\d.]*|deepseek[\w.\-]*|mistral[\s-]?[a-z]*[\d.]*|kimi[\s-]?k?[\d.]*|"
@@ -487,11 +491,11 @@ def _scout_scan(session: Session, days: int, limit: int) -> list[dict[str, Any]]
             continue
         fam_t = _FAMILY_RE.search(title)
         param_t = _PARAM_RE.search(title)
-        fam = fam_t or _FAMILY_RE.search(text)
         param = param_t or _PARAM_RE.search(text)
         rel = any(w in low for w in _RELEASE_WORDS)
         up = any(w in low for w in _UPCOMING_WORDS)
         rum = any(w in low for w in _RUMOR_WORDS)
+        ow = any(w in low for w in _OPEN_WORDS)
         # the model must be the *subject*: named in the title (or a size like "80B")
         if not (fam_t or param_t):
             continue
@@ -499,7 +503,7 @@ def _scout_scan(session: Session, days: int, limit: int) -> list[dict[str, Any]]
             continue
         kind = "upcoming" if (up and not rel) else ("rumor" if (rum and not rel) else "released")
         iso, when = _extract_date(text)
-        model = (fam_t or fam).group(0).strip() if (fam_t or fam) else None
+        model = fam_t.group(0).strip() if fam_t else None
         params = None
         if param:
             try:
@@ -516,13 +520,15 @@ def _scout_scan(session: Session, days: int, limit: int) -> list[dict[str, Any]]
             score += 1.5
         if param_t:
             score += 1.5
+        if ow:
+            score += 1.5  # an open-weight drop is what we most want to catch first
         key = (model or title[:48]).lower()
         if key in found and found[key]["score"] >= score:
             continue
         found[key] = {
             "kind": kind, "title": title, "url": ri.url, "source_id": ri.source_id, "trust": src.trust,
             "date": iso, "date_text": when, "model": model,
-            "params": params, "score": round(score, 2), "published_at": _iso(pub),
+            "params": params, "open_weight": ow, "score": round(score, 2), "published_at": _iso(pub),
         }
     out = sorted(found.values(), key=lambda x: x["score"], reverse=True)
     return out[:limit]

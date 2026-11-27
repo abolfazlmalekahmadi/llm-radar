@@ -187,6 +187,7 @@ class LmStatsIngestor:
                     "license": e.get("license"), "is_open_weight": ow,
                     "index_general": idx,
                     "rank_overall": new_rank, "params": _i(e.get("params")),
+                    "release_date": e.get("release_date"),
                     "dark_horse": dark,
                 })
 

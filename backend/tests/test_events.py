@@ -54,6 +54,37 @@ def test_board_new_model_and_dark_horse(session):
     assert all("nobody" not in (e.payload or {}).get("organization", "") for e in made)
 
 
+def test_old_backfill_does_not_alert(session):
+    import datetime as dt
+
+    old = Model(id="moonshot/kimi-k2-0711", canonical_name="MoonshotAI: Kimi K2 0711",
+                name_key="kimi", provider="moonshotai", openrouter_id="moonshot/kimi-k2-0711",
+                created=dt.datetime(2025, 7, 11, tzinfo=dt.timezone.utc), is_open_weight=True, active=True)
+    session.add(old)
+    session.flush()
+    assert ev.generate_new_model_events(session, [old.id], alert=True) == []
+
+    fresh = Model(id="acme/new", canonical_name="Brand New", name_key="brand-new", provider="acme",
+                  openrouter_id="acme/new", created=ev.now_utc(), active=True)
+    session.add(fresh)
+    session.flush()
+    assert len(ev.generate_new_model_events(session, [fresh.id], alert=True)) == 1
+
+
+def test_board_backfill_suppressed_but_dark_horse_kept(session):
+    made = ev.generate_board_new_model_events(session, [
+        {"model_key": "moonshot/k2", "name": "Kimi K2 0905", "organization": "moonshot ai",
+         "is_open_weight": True, "index_general": 30.0, "rank_overall": 232,
+         "release_date": "2025-09-05", "dark_horse": False},
+        {"model_key": "acme/secret", "name": "Secret", "organization": "acme",
+         "is_open_weight": False, "index_general": 57.0, "rank_overall": 8,
+         "release_date": "2025-09-05", "dark_horse": True},
+    ])
+    titles = [e.title for e in made]
+    assert not any("Kimi K2" in t for t in titles)   # an old back-fill must not look new
+    assert "Dark horse: Secret" in titles            # dark horses are always surfaced
+
+
 def test_price_change_event(session):
     m = _model(session, "acme/x", "acme")
     h = ModelHistory(model_id=m.id, field="pricing.completion", old_value=2.0, new_value=3.0)
