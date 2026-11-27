@@ -73,7 +73,8 @@ canvas{width:100%;height:100%;display:block;background:#08111c}
 .chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#c3cfe0;border:1px solid var(--border);border-radius:20px;padding:2px 8px;background:rgba(8,13,24,.7)}
 .chip i{width:8px;height:8px;border-radius:50%;display:inline-block}
 .feed{border-inline-start:1px solid var(--border);background:linear-gradient(180deg,rgba(10,15,27,.7),rgba(6,10,18,.7));display:flex;flex-direction:column;min-height:0}
-.nm-box{border-bottom:1px solid var(--border);display:flex;flex-direction:column;flex:0 0 auto;max-height:46%;min-height:120px;background:linear-gradient(180deg,rgba(239,68,68,.06),transparent)}
+.nm-box{border-bottom:1px solid var(--border);display:flex;flex-direction:column;flex:0 0 auto;max-height:38%;min-height:110px;background:linear-gradient(180deg,rgba(239,68,68,.06),transparent)}
+.nm-box.scout{max-height:34%;background:linear-gradient(180deg,rgba(34,211,238,.06),transparent)}
 .nm-head{padding:10px 14px;font-weight:800;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);font-size:13px}
 .nm-sub{margin-inline-start:auto;color:var(--muted);font-weight:400;font-size:11px;font-family:var(--mono)}
 .nm-list{overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px}
@@ -167,19 +168,6 @@ td.num{font-family:var(--mono)}
 .nw{border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--panel)}
 .nw .t{font-weight:600}.nw .s{color:var(--muted);font-size:12px;margin-top:3px}
 .nw .m{font-size:11px;color:var(--muted);margin-top:5px;font-family:var(--mono)}
-.sec-h{font:800 15px Inter;color:var(--txt);margin:2px 0 10px;display:flex;align-items:baseline;gap:8px}
-.sec-sub{color:var(--muted);font:400 11px Inter}
-.scout-grid{display:flex;flex-direction:column;gap:7px;margin-bottom:18px;max-width:760px}
-.scc{border:1px solid var(--border);border-inline-start:4px solid var(--cyan);border-radius:10px;padding:9px 11px;background:var(--panel)}
-.scc.released{border-inline-start-color:var(--green)}
-.scc.rumor{border-inline-start-color:var(--amber)}
-.scc .t{display:flex;align-items:center;gap:6px;font-size:13px;flex-wrap:wrap}
-.scc .s{font-size:12px;margin-top:4px}
-.scc .m{color:var(--muted);font-size:10px;font-family:var(--mono);margin-top:5px}
-.tag.kb-spotted{color:var(--green);border-color:rgba(52,211,153,.45)}
-.tag.kb-coming{color:var(--cyan);border-color:rgba(34,211,238,.5)}
-.tag.kb-rumor{color:var(--amber);border-color:rgba(245,158,11,.5)}
-.tag.kb-open{color:var(--violet);border-color:rgba(168,85,247,.5)}
 .tip{position:absolute;pointer-events:none;background:rgba(8,13,24,.97);border:1px solid var(--cyan);border-radius:9px;padding:8px 10px;font-size:12px;max-width:280px;box-shadow:0 8px 30px rgba(0,0,0,.6);z-index:5}
 .tip b{font-family:var(--mono)}
 .drawer{position:absolute;inset-block:0;inset-inline-end:0;width:min(540px,92%);background:rgba(7,11,20,.98);border-inline-start:1px solid var(--border2);overflow:auto;padding:18px;z-index:6;box-shadow:-30px 0 60px rgba(0,0,0,.6)}
@@ -249,6 +237,10 @@ td.num{font-family:var(--mono)}
         <div class="nm-head">🚨 New models <span class="nm-sub" id="nm-sub"></span></div>
         <div class="nm-list" id="nm-list"><div class="empty" style="padding:12px">watching…</div></div>
       </div>
+      <div class="nm-box scout">
+        <div class="nm-head">🛰️ Spotted &amp; coming <span class="nm-sub" id="scout-sub"></span></div>
+        <div class="nm-list" id="scout-list"><div class="empty" style="padding:12px">scanning sources…</div></div>
+      </div>
       <div class="feed-head">🛰️ Live events
         <span style="flex:1"></span>
         <button class="ff on" data-f="impt">Important</button>
@@ -298,7 +290,7 @@ async function loadAll(){
   if(rad)S.models=rad.items||[];
   if(lb)S.lb=lb.items||[];
   if(wn){S.wn=wn;renderWhatsNew();}
-  if(up){S.scout=up.items||[];S.upcoming=S.scout.filter(x=>x.kind==='upcoming');if(S.view==='news')renderNews();}
+  if(up){S.scout=up.items||[];S.upcoming=S.scout.filter(x=>x.kind==='upcoming');renderScout();}
   if(nm){S.nmEvents=nm.items||[];renderNewModels();}
   if(evI)S.eventsImpt=evI.items||[];
   if(evA)S.eventsAll=evA.items||[];
@@ -348,10 +340,10 @@ function famMap(items){const m={};items.forEach(i=>{if(i.family)m[i.family]=i.fa
 function renderLegend(){
   const gal=S.view==='galaxy', tiers=S.view==='radar'&&S.radarMode==='tiers';
   let colors={},extra='';
-  if(tiers){extra=TIERS.map(T=>`<span class="chip"><i style="background:${T.color}"></i>${T.title}</span>`).join('')+'<span class="chip"><i style="background:#f59e0b"></i>halo = new this week · pulse = &lt; 24h</span>';}
+  if(tiers){extra=TIERS.map(T=>`<span class="chip"><i style="background:${T.color}"></i>${T.title}</span>`).join('')+'<span class="chip"><i style="background:#f59e0b"></i>halo = &lt; 24h</span>';}
   else{
     const items=(S.radarMode==='buzz'||gal)?S.lb:S.models;colors=famMap(items);
-    if(gal) extra='<span class="chip"><i style="background:#34d399"></i>open-weight</span><span class="chip"><i style="background:#22d3ee"></i>proprietary</span>';
+    if(gal) extra='<span class="chip"><i style="background:#34d399"></i>open-weight</span><span class="chip"><i style="background:#22d3ee"></i>proprietary</span><span class="chip"><i style="background:#f59e0b"></i>halo = released this week</span>';
     else if(S.radarMode==='fresh'||S.radarMode==='family') extra='<span class="chip"><i style="background:#f59e0b"></i>orange halo = &lt; 24h</span>';
     else if(S.radarMode==='open') extra='<span class="chip"><i style="background:none;border:1.5px solid #a855f7;width:8px;height:8px"></i>hollow = open-weight</span>';
     else if(S.radarMode==='buzz') extra='<span class="chip"><i style="background:#34d399"></i>open-weight</span><span class="chip"><i style="background:#22d3ee"></i>proprietary</span><span class="chip"><i style="background:#f5d750"></i>ring = top-10 rank</span>';
@@ -512,18 +504,10 @@ function tierOf(i){if(i.open)return 'open';const idx=i.index;
 function drawMultiRadar(t){
   const w=cv._w,h=cv._h;ctx.clearRect(0,0,w,h);S.blips=[];const now=Date.now();
   const win=winOf();
-  const all=S.models.map(nm);
+  const all=S.models.map(nm).filter(i=>inWindow(i.created,now));
   const note=win.l;
   const groups={};TIERS.forEach(x=>groups[x.id]=[]);
-  all.forEach(i=>groups[tierOf(i)].push(i));
-  TIERS.forEach(T=>{
-    const g=groups[T.id].sort((a,b)=>new Date(utcify(b.created||0))-new Date(utcify(a.created||0)));
-    const inWin=g.filter(i=>inWindow(i.created,now));
-    // each class always shows its latest arrivals, even when the range is narrow
-    let sel=inWin.length>=16?inWin:g.slice(0,16);
-    if(S.notableOnly&&S.windowHours<=0)sel=sel.filter(i=>i.imp>=1||ageHours(i.created,now)<24);
-    groups[T.id]=sel;
-  });
+  all.forEach(i=>{if(S.notableOnly&&S.windowHours<=0&&!(i.imp>=1||ageHours(i.created,now)<24))return;groups[tierOf(i)].push(i);});
   const pad=12,gap=10,cols=2,rows=2;
   const cw=(w-pad*2-gap)/cols, ch=(h-pad*2-gap)/rows;
   TIERS.forEach((T,k)=>{
@@ -531,7 +515,7 @@ function drawMultiRadar(t){
     miniRadar(t,pad+gx*(cw+gap),pad+gy*(ch+gap),cw,ch,groups[T.id],T,note,now,k);
   });
   ctx.fillStyle='rgba(107,122,147,.9)';ctx.font='11px Inter';ctx.textAlign='right';
-  ctx.fillText('each panel = a class · newest arrivals first · ring radius = age · size = model size · halo = this week',w-14,h-4);ctx.textAlign='left';
+  ctx.fillText(`each panel = a class of models · ${note} · size = model size · hovering shows details`,w-14,h-4);ctx.textAlign='left';
 }
 function miniRadar(t,x,y,cw,ch,items,T,note,now,k){
   ctx.fillStyle='rgba(10,15,27,.5)';roundRect(x,y,cw,ch,12);ctx.fill();
@@ -543,8 +527,7 @@ function miniRadar(t,x,y,cw,ch,items,T,note,now,k){
   for(let i=1;i<=AGE_RINGS.length;i++){ctx.beginPath();ctx.arc(cx,cy,R*i/AGE_RINGS.length,0,TAU);ctx.stroke();}
   ctx.textAlign='left';ctx.fillStyle=T.color;ctx.font='800 14px Inter';ctx.fillText(T.title,x+13,y+21);
   ctx.fillStyle='rgba(107,122,147,.95)';ctx.font='10px Inter';ctx.fillText(T.sub,x+13,y+36);
-  const isNew=it=>ageHours(it.created,now)<168;   // this week
-  const hot=it=>ageHours(it.created,now)<24;      // last day
+  const isNew=it=>ageHours(it.created,now)<24;
   if(items.length>90)items=items.slice().sort((a,b)=>new Date(b.created||0)-new Date(a.created||0)).slice(0,90);
   const newCount=items.filter(isNew).length;
   ctx.textAlign='right';ctx.font='700 12px Inter';const cnt=items.length+' models';
@@ -559,8 +542,7 @@ function miniRadar(t,x,y,cw,ch,items,T,note,now,k){
   const labelSet=new Set(items.slice().sort((a,b)=>((a.rank||999)-(b.rank||999))).slice(0,2).map(i=>i.id));
   rings.forEach((arr,i)=>arr.forEach((it,k)=>{if(isNew(it))return;const [px,py]=pos(i,k,arr.length);pushBlip(px,py,it,dotR(it,2,7));}));
   rings.forEach((arr,i)=>arr.forEach((it,k)=>{if(!isNew(it))return;const [px,py]=pos(i,k,arr.length);
-    const pul=hot(it)?(1.6*Math.sin(t/300)):0;
-    ctx.beginPath();ctx.arc(px,py,4+pul,0,TAU);ctx.strokeStyle='rgba(245,158,11,'+(hot(it)?(0.6+0.35*Math.sin(t/300)):0.7)+')';ctx.lineWidth=1.3;ctx.stroke();
+    ctx.beginPath();ctx.arc(px,py,4+1.6*Math.sin(t/300),0,TAU);ctx.strokeStyle='rgba(245,158,11,'+(0.6+0.35*Math.sin(t/300))+')';ctx.lineWidth=1.3;ctx.stroke();
     pushBlip(px,py,it,dotR(it,2,7));labelSet.add(it.id);}));
   rings.forEach((arr,i)=>arr.forEach((it,k)=>{if(!labelSet.has(it.id))return;const [px,py]=pos(i,k,arr.length);
     const sz=dotR(it,2,7),right=px>=cx;ctx.fillStyle='#fff';ctx.font='10px Inter';ctx.textAlign=right?'left':'right';
@@ -600,6 +582,7 @@ function drawGalaxyOverview(w,h,members,t){
       const sz=dotR(e,1.8,7.5);
       ctx.beginPath();ctx.arc(x,y,sz,0,TAU);ctx.fillStyle=col;ctx.globalAlpha=.85;
       ctx.shadowColor=col;ctx.shadowBlur=6;ctx.fill();ctx.shadowBlur=0;ctx.globalAlpha=1;
+      if(ageDays(e.release_date)<=7){ctx.beginPath();ctx.arc(x,y,sz+3,0,TAU);ctx.strokeStyle='rgba(245,158,11,.85)';ctx.lineWidth=1.3;ctx.stroke();}
       S.blips.push({x,y,item:nl(e),sz,galaxy:g.id});
     });
     // picks: the last two arrivals + the best recent ("خفن") for THIS galaxy
@@ -647,6 +630,7 @@ function drawGalaxyFocus(w,h,g,list,t){
       const col=e.family_color||g.color;
       const sz=dotR(e,2.5,11);
       ctx.beginPath();ctx.arc(x,y,sz,0,TAU);ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=9;ctx.fill();ctx.shadowBlur=0;
+      if(ageDays(e.release_date)<=7){ctx.beginPath();ctx.arc(x,y,sz+3.5,0,TAU);ctx.strokeStyle='rgba(245,158,11,.85)';ctx.lineWidth=1.4;ctx.stroke();}
       S.blips.push({x,y,item:nl(e),sz});
       if(labelled.has(e.model_key)||(e.rank_overall&&e.rank_overall<=15)){
         const right=x>=cx,lx=x+(right?sz+4:-sz-4),ly=y+3;
@@ -721,11 +705,10 @@ function openModel(id){if(!id)return;const m=S.models.find(x=>x.id===id);if(!m)r
 window.openModel=openModel;
 
 function renderNewModels(){const el=$('#nm-list');if(!el)return;
-  const evs=(S.nmEvents||[]).slice(0,20), sc=(S.scout||[]).slice(0,24);
-  const sub=$('#nm-sub');if(sub)sub.textContent=(evs.length+sc.length)?(evs.length+sc.length)+' signals':'';
-  if(!evs.length&&!sc.length){el.innerHTML='<div class="empty" style="padding:12px">No new models yet — watching…</div>';return;}
-  const cards=[],seen=new Set();
-  evs.forEach(e=>{const p=e.payload||{};
+  const evs=(S.nmEvents||[]).slice(0,30);
+  const sub=$('#nm-sub');if(sub)sub.textContent=evs.length?evs.length+' recent':'';
+  if(!evs.length){el.innerHTML='<div class="empty" style="padding:12px">No confirmed new models — watching…</div>';return;}
+  const cards=evs.map(e=>{const p=e.payload||{};
     const cls=p.dark_horse?'dark':(p.is_open_weight?'open':'');
     const badges=[];
     if(p.is_open_weight)badges.push('<span class="pill ow">open-weight</span>');
@@ -733,37 +716,33 @@ function renderNewModels(){const el=$('#nm-list');if(!el)return;
     if(p.rank_overall)badges.push('<span class="pill rank">#'+p.rank_overall+'</span>');
     if(p.params)badges.push('<span class="pill">'+Math.round(p.params/1e9)+'B</span>');
     const nm=(p.name||e.title).replace(/^(New model \(leaderboard signal\)|Dark horse):\s*/,'');
-    seen.add(nm.toLowerCase().slice(0,18));
     const meta=[p.organization||p.provider||'', p.index_general!=null?('index '+p.index_general):'', p.context_length?fmt(p.context_length)+' ctx':''].filter(Boolean).join(' · ');
     const src=(e.sources&&e.sources[0])||null;
     const fallback=p.from==='llm-stats'?'llm-stats':'OpenRouter';
     const srcTxt=src&&src.url?`<a class="src" href="${esc(src.url)}" target="_blank" rel="noopener">via ${esc(SOURCE_LABEL[src.source_id]||src.source_id)} ↗</a>`:`via ${esc(p.from?SOURCE_LABEL[p.from]||p.from:fallback)}`;
-    cards.push({ts:new Date(utcify(e.created_at||0)).getTime()||0,html:`<div class="nm-card ${cls}"><div class="t">${esc(nm)} ${badges.join(' ')}</div>
+    return {ts:new Date(utcify(e.created_at||0)).getTime()||0,html:`<div class="nm-card ${cls}"><div class="t">${esc(nm)} ${badges.join(' ')}</div>
       ${meta?`<div class="s">${esc(meta)}</div>`:''}
-      <div class="meta">${esc(e.type)} · ${ago(e.created_at)} · ${srcTxt}</div></div>`});});
-  sc.forEach(u=>{const key=((u.model||u.title)||'').toLowerCase().slice(0,18);
-    if(seen.has(key))return;seen.add(key);
-    const cls=u.kind==='upcoming'?'coming':(u.kind==='rumor'?'dark':'');
+      <div class="meta">${esc(e.type)} · ${ago(e.created_at)} · ${srcTxt}</div></div>`};});
+  el.innerHTML=cards.sort((a,b)=>b.ts-a.ts).map(x=>x.html).join('');
+}
+function renderScout(){const el=$('#scout-list');if(!el)return;
+  const sc=(S.scout||[]).slice(0,30);
+  const sub=$('#scout-sub');if(sub)sub.textContent=sc.length?sc.length+' signals':'';
+  if(!sc.length){el.innerHTML='<div class="empty" style="padding:12px">No signals yet — scanning sources…</div>';return;}
+  const cards=sc.map(u=>{
+    const cls=u.kind==='upcoming'?'coming':(u.kind==='rumor'?'dark':(u.open_weight?'open':''));
     const kb=u.kind==='upcoming'?'<span class="pill" style="color:var(--cyan);border-color:rgba(34,211,238,.5)">coming</span>'
       :(u.kind==='rumor'?'<span class="pill" style="color:var(--amber);border-color:rgba(245,158,11,.5)">rumor</span>'
       :'<span class="pill" style="color:var(--green);border-color:rgba(52,211,153,.45)">spotted</span>');
-    const t=u.url?`<a href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.title.slice(0,80))}</a>`:esc(u.title.slice(0,80));
+    const t=u.url?`<a href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.title.slice(0,90))}</a>`:esc(u.title.slice(0,90));
     const owb=u.open_weight?'<span class="pill ow">open-weight</span>':'';
     const prm=u.params?'<span class="pill">'+Math.round(u.params/1e9)+'B</span>':'';
     const when=u.date||u.date_text||ago(u.published_at);
-    cards.push({ts:new Date(utcify(u.published_at||0)).getTime()||0,html:`<div class="nm-card ${cls}"><div class="t">${u.model?esc(u.model)+' ':''}${kb}${owb}${prm}</div>
+    return {ts:new Date(utcify(u.published_at||0)).getTime()||0,html:`<div class="nm-card ${cls}"><div class="t">${u.model?esc(u.model)+' ':''}${kb}${owb}${prm}</div>
       <div class="s">${t}</div>
-      <div class="meta">${esc(u.kind)} · ${esc(when)} · via ${esc(SOURCE_LABEL[u.source_id]||u.source_id)}</div></div>`});});
+      <div class="meta">${esc(u.kind)} · ${esc(when)} · via ${esc(SOURCE_LABEL[u.source_id]||u.source_id)}</div></div>`};});
   el.innerHTML=cards.sort((a,b)=>b.ts-a.ts).map(x=>x.html).join('');
 }
-function renderUpcoming(){const el=$('#upcoming');if(!el)return;const list=(S.scout||[]).slice(0,12);
-  if(!list.length){el.classList.add('hidden');return;}
-  const parts=list.map(u=>{const kb=u.kind==='upcoming'?'⏳':(u.kind==='rumor'?'👀':'🆕');
-    const d=u.date||u.date_text||ago(u.published_at);
-    const t=u.url?`<a href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.title.slice(0,66))}</a>`:esc(u.title.slice(0,66));
-    return `<span class="ups">${kb} ${t}${d?` · <span class="dt">${esc(d)}</span>`:''}<span style="color:var(--muted)"> · ${esc(SOURCE_LABEL[u.source_id]||u.source_id)}</span></span>`;});
-  el.innerHTML=`<span class="ups-lbl">🛰️ SCOUT</span>`+parts.join('');
-  el.classList.remove('hidden');}
 function renderWhatsNew(){const wn=S.wn;if(!wn)return;const parts=[];
   (wn.models||[]).slice(0,12).forEach(m=>parts.push(`<span class="wn"><span class="d" style="background:${m.family_color}"></span>${esc(m.name)}${m.lb_rank?` <b style="color:#f5d750">#${m.lb_rank}</b>`:''} · ${ago(m.created)}${m.is_open_weight?' <b style="color:var(--violet)">open-weight</b>':''}</span>`));
   (wn.open_weight_board||[]).slice(0,8).forEach(e=>parts.push(`<span class="wn"><span class="d" style="background:${e.family_color}"></span>${esc(e.name)} · ${esc(e.organization||'')} · idx ${e.index_general} <b style="color:var(--green)">open-weight</b></span>`));
@@ -790,17 +769,9 @@ function renderSources(){$('#sources').innerHTML=`<div class="srcgrid">${S.sourc
     <div style="color:var(--muted);font-size:11px;margin-top:4px">${status}
     ${s.last_error?`<div style="color:var(--red)">${esc((s.last_error||'').slice(0,120))}</div>`:''}</div></div>`;}).join('')}</div>`;}
 function renderNews(){
-  const scout=(S.scout||[]);
-  const scoutSec=scout.length?`<div class="sec-h">🛰️ Scout — early signals <span class="sec-sub">read from news · official blogs · reddit · HN — before the leaderboard</span></div>
-    <div class="scout-grid">${scout.map(u=>{const kb=u.kind==='upcoming'?'coming':(u.kind==='rumor'?'rumor':'spotted');
-      const ow=u.open_weight?`<span class="tag kb-open">open-weight</span>`:'';
-      const prm=u.params?`<span class="tag">${Math.round(u.params/1e9)}B</span>`:'';
-      return `<div class="scc ${u.kind}"><div class="t">${u.model?`<b>${esc(u.model)}</b> `:''}<span class="tag kb-${kb}">${kb}</span>${ow}${prm}</div>
-        <div class="s"><a href="${esc(u.url||'#')}" target="_blank" rel="noopener">${esc(u.title)}</a></div>
-        <div class="m">${u.date?`<b style="color:var(--gold)">date ${esc(u.date)}</b> · `:''}via ${esc(SOURCE_LABEL[u.source_id]||u.source_id)} · ${ago(u.published_at)}</div></div>`;}).join('')}</div>`:'';
-  const newsSec=(S.news||[]).length?`<div class="sec-h">📰 News</div><div class="news">${S.news.map(n=>`<div class="nw"><div class="t">${n.url?`<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title||'')}</a>`:esc(n.title||'')}</div>
-    ${n.summary?`<div class="s">${esc(n.summary)}</div>`:''}<div class="m">via ${esc(SOURCE_LABEL[n.source_id]||n.source_id)} · ${esc(n.category)} · ${ago(n.published_at||n.first_seen_at)}</div></div>`).join('')}</div>`:'<div class="empty">No news yet.</div>';
-  $('#news').innerHTML=scoutSec+newsSec;
+  if(!(S.news||[]).length){$('#news').innerHTML='<div class="empty">No news yet.</div>';return;}
+  $('#news').innerHTML=`<div class="news">${S.news.map(n=>`<div class="nw"><div class="t">${n.url?`<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title||'')}</a>`:esc(n.title||'')}</div>
+    ${n.summary?`<div class="s">${esc(n.summary)}</div>`:''}<div class="m">via ${esc(SOURCE_LABEL[n.source_id]||n.source_id)} · ${esc(n.category)} · ${ago(n.published_at||n.first_seen_at)}</div></div>`).join('')}</div>`;
 }
 function renderTracker(){
   const wq=($('#q').value||'').toLowerCase();
@@ -890,7 +861,7 @@ function alarm(e){$('#ov').classList.remove('hidden');$('#frame').classList.add(
 $('#ack').onclick=()=>{$('#ov').classList.add('hidden');$('#frame').classList.remove('alarm');};
 $('#sound').onclick=e=>{S.sound=!S.sound;e.target.textContent=S.sound?'🔊 Sound':'🔇 Sound';e.target.classList.toggle('on',S.sound);if(S.sound)beep();};
 
-const HINTS={tiers:'Four radars, one per class of model: Flagship, Open-weight, Mid-tier, Small. Each shows that class’s newest arrivals (ring radius = age), with a halo on anything from the last week.',
+const HINTS={tiers:'Four radars, one per class of model: Flagship, Open-weight, Mid-tier, Small. Rings = time, size = model size.',
   fresh:'Only recent releases. Rings = time. Gold #N = llm-stats rank. The sweep flashes the models it crosses.',
   family:'Sector = lab family · radius = time · gold ring = top-10 rank.',open:'Only open-weight models. Hollow dots. Ring = time.',
   buzz:'Radius = llm-stats score (closer to center = better). Green = open-weight.'};
