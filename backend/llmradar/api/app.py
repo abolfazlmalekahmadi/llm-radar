@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import json
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -366,6 +367,110 @@ def list_news(
             "first_seen_at": _iso(ri.first_seen_at),
         })
     return {"count": len(items), "items": items}
+
+
+_MONTHS = ["january", "february", "march", "april", "may", "june",
+           "july", "august", "september", "october", "november", "december"]
+_UPCOMING_WORDS = (
+    "coming", "upcoming", "will launch", "to launch", "expected to", "expects to",
+    "plans to release", "planned for", "scheduled for", "release date", "release on",
+    "teases", "teaser", "rumor", "rumour", "reportedly", "next week", "next month",
+    "tomorrow", "will be released", "unveil", "announc", "arriving",
+)
+_MODEL_WORDS = (
+    "model", "llm", "gpt", "claude", "gemini", "grok", "llama", "qwen", "deepseek",
+    "mistral", "kimi", "glm", "phi", "gemma", "opus", "sonnet", "haiku",
+    "open-source", "open source", "weights", "checkpoint", "parameter", "multimodal",
+    "ai lab", "openai", "anthropic", "deepmind", "meta ai", "xai", "reasoning",
+)
+
+
+def _month_idx(name: str) -> int | None:
+    n = (name or "").strip().lower()[:3]
+    for i, m in enumerate(_MONTHS, start=1):
+        if m.startswith(n):
+            return i
+    return None
+
+
+def _extract_date(text: str) -> tuple[str | None, str | None]:
+    """Best-effort: pull a release date out of a headline. Returns (iso, matched_text)."""
+    t = text or ""
+    today = dt.date.today()
+    m = re.search(r"\b(20\d{2})-(\d{1,2})-(\d{1,2})\b", t)
+    if m:
+        try:
+            return dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3))).isoformat(), m.group(0)
+        except ValueError:
+            pass
+    mp = (r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|"
+          r"aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?")
+    m = re.search(rf"\b({mp})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?(?:,?\s*(20\d{{2}}))?\b", t, re.I)
+    if m and _month_idx(m.group(1)):
+        y = int(m.group(3)) if m.group(3) else today.year
+        try:
+            return dt.date(y, _month_idx(m.group(1)), int(m.group(2))).isoformat(), m.group(0)
+        except ValueError:
+            pass
+    m = re.search(rf"\b(\d{{1,2}})\s+({mp})\.?(?:,?\s*(20\d{{2}}))?\b", t, re.I)
+    if m and _month_idx(m.group(2)):
+        y = int(m.group(3)) if m.group(3) else today.year
+        try:
+            return dt.date(y, _month_idx(m.group(2)), int(m.group(1))).isoformat(), m.group(0)
+        except ValueError:
+            pass
+    m = re.search(r"\bin\s+(\d{1,2})\s+(day|week|month)s?\b", t, re.I)
+    if m:
+        n, unit = int(m.group(1)), m.group(2).lower()
+        return (today + dt.timedelta(days=n * {"day": 1, "week": 7, "month": 30}[unit])).isoformat(), m.group(0)
+    for pat, add, label in ((r"\btomorrow\b", 1, "tomorrow"), (r"\bnext week\b", 7, "next week"), (r"\bnext month\b", 30, "next month")):
+        if re.search(pat, t, re.I):
+            return (today + dt.timedelta(days=add)).isoformat(), label
+    return None, None
+
+
+@app.get("/api/v1/upcoming")
+def list_upcoming(
+    session: Session = Depends(get_db),
+    limit: int = Query(12, ge=1, le=50),
+    days: int = Query(60, ge=1, le=365),
+) -> dict[str, Any]:
+    """Announcements that look like a model is *coming* (with a date if we can find one)."""
+    since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)
+    stmt = (
+        select(RawItem, Source)
+        .join(Source, Source.id == RawItem.source_id)
+        .where(Source.category.in_(["news", "official", "community", "hubs"]))
+        .where(func.coalesce(RawItem.published_at, RawItem.first_seen_at) >= since)
+        .order_by(func.coalesce(RawItem.published_at, RawItem.first_seen_at).desc())
+        .limit(600)
+    )
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for ri, _src in session.execute(stmt).all():
+        title = (ri.title or "").strip()
+        if not title or title.lower().endswith("snapshot"):
+            continue
+        if (ri.source_id or "").startswith(("arxiv", "gh_", "hf_", "openrouter")):
+            continue
+        text = f"{title} {ri.summary or ''}"
+        low = text.lower()
+        if not any(w in low for w in _UPCOMING_WORDS):
+            continue
+        if not any(w in low for w in _MODEL_WORDS):
+            continue
+        iso, when = _extract_date(text)
+        key = title[:80].lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({
+            "title": title, "url": ri.url, "source_id": ri.source_id,
+            "date": iso, "date_text": when, "published_at": _iso(ri.published_at),
+        })
+    # dated announcements first (soonest date), then the rest by recency
+    out.sort(key=lambda x: (x["date"] is None, x["date"] or x["published_at"] or ""))
+    return {"count": len(out[:limit]), "items": out[:limit]}
 
 
 @app.get("/api/v1/models/{model_id:path}/history")

@@ -91,6 +91,12 @@ canvas{width:100%;height:100%;display:block;background:#08111c}
 .tag{font-size:10px;padding:1px 7px;border-radius:20px;border:1px solid var(--border2);color:var(--muted)}
 .tag.CRITICAL{color:var(--red);border-color:rgba(239,68,68,.5)}.tag.MAJOR{color:var(--amber);border-color:rgba(245,158,11,.5)}
 .empty{color:var(--muted);text-align:center;padding:26px;font-size:13px}
+.upstrip{border-top:1px solid var(--border);background:linear-gradient(90deg,rgba(245,215,80,.07),#060a14 55%);padding:7px 12px;display:flex;gap:10px;align-items:center;overflow-x:auto;white-space:nowrap;min-height:38px}
+.upstrip.hidden{display:none}
+.ups-lbl{color:var(--gold);font-weight:700;font-size:12px;flex:0 0 auto}
+.ups{display:inline-flex;align-items:center;gap:7px;border:1px solid rgba(245,215,80,.35);border-radius:20px;padding:3px 10px;font-size:12px;background:rgba(8,13,24,.72);flex:0 0 auto}
+.ups b,.ups a{color:#fff}.ups a:hover{color:var(--gold)}
+.ups .dt{color:var(--gold);font-family:var(--mono)}
 .whatsnew{border-top:1px solid var(--border);background:#060a14;padding:7px 12px;display:flex;gap:10px;align-items:center;overflow-x:auto;white-space:nowrap;min-height:40px}
 .wn-lbl{color:var(--amber);font-weight:700;font-size:12px;flex:0 0 auto}
 .wn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--border);border-radius:20px;padding:3px 10px;font-size:12px;background:var(--panel);flex:0 0 auto}
@@ -225,6 +231,7 @@ td.num{font-family:var(--mono)}
     </aside>
   </main>
 
+  <div class="upstrip hidden" id="upcoming"></div>
   <div class="whatsnew" id="whatsnew"><span class="wn-lbl">🆕 WHAT'S NEW (72h)</span><span class="wn">loading…</span></div>
   <footer class="ticker"><div class="track" id="tick"><span class="pk">loading…</span></div></footer>
 </div>
@@ -241,7 +248,7 @@ td.num{font-family:var(--mono)}
 
 <script>
 const $=s=>document.querySelector(s), cv=$('#cv'), ctx=cv.getContext('2d'), TAU=Math.PI*2;
-const S={models:[],lb:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[],wn:null,view:'radar',radarMode:'tiers',windowHours:168,notableOnly:true,sound:false,blips:[],hits:{},feedFilter:'impt',galaxyFocus:null,galaxyBlobs:[],featured:null,featHist:[],lastMove:0,noticed:false,tf:{lab:'all',type:'all',sort:'newest'}};
+const S={models:[],lb:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[],wn:null,view:'radar',radarMode:'tiers',windowHours:168,notableOnly:true,sound:false,blips:[],hits:{},feedFilter:'impt',galaxyFocus:null,galaxyBlobs:[],featured:null,featHist:[],lastMove:0,noticed:false,upcoming:[],tf:{lab:'all',type:'all',sort:'released',dir:-1,fresh:false}};
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt=n=>n==null?'–':(n>=1000?n.toLocaleString('en-US'):n);
 const money=n=>n==null?'–':'$'+(n<0.01?n.toPrecision(2):+n.toFixed(4));
@@ -254,15 +261,17 @@ const SOURCE_LABEL={openrouter_models:'OpenRouter',llm_stats_leaderboard:'llm-st
 async function j(u){try{const r=await fetch(u);if(!r.ok)throw 0;return await r.json();}catch(e){return null;}}
 
 async function loadAll(){
-  const [ov,rad,lb,wn,evI,evA,tk,src,nw]=await Promise.all([
+  const [ov,rad,lb,wn,evI,evA,tk,src,nw,up]=await Promise.all([
     j('/api/v1/overview'),j('/api/v1/radar'),j('/api/v1/leaderboard?limit=300'),
     j('/api/v1/whats-new?hours=72'),j('/api/v1/events?limit=80&important=true'),
-    j('/api/v1/events?limit=80'),j('/api/v1/ticker'),j('/api/v1/sources'),j('/api/v1/news?limit=40')]);
+    j('/api/v1/events?limit=80'),j('/api/v1/ticker'),j('/api/v1/sources'),j('/api/v1/news?limit=40'),
+    j('/api/v1/upcoming?limit=10')]);
   if(ov&&ov.stats){$('#k-models').textContent=fmt(ov.stats.active_models);$('#k-events').textContent=fmt(ov.stats.events);
     $('#k-lb').textContent=fmt(ov.stats.leaderboard_entries||0);$('#k-ow').textContent=fmt(ov.stats.open_weight_models||0);}
   if(rad)S.models=rad.items||[];
   if(lb)S.lb=lb.items||[];
   if(wn){S.wn=wn;renderWhatsNew();}
+  if(up){S.upcoming=up.items||[];renderUpcoming();}
   if(evI)S.eventsImpt=evI.items||[];
   if(evA)S.eventsAll=evA.items||[];
   if(evI||evA)renderFeed();
@@ -532,7 +541,6 @@ function drawGalaxy(t){
 function drawGalaxyOverview(w,h,members,t){
   const base=Math.min(w,h)*0.155;
   const gb=$('#gback');if(gb)gb.classList.add('hidden');
-  const featLive=S.featured&&!S.galaxyFocus&&(Date.now()-S.lastMove>5000);
   GALAXIES.forEach(g=>{
     const list=members[g.id].slice().sort((a,b)=>b.index_general-a.index_general);
     const total=list.length;if(!total)return;
@@ -550,36 +558,36 @@ function drawGalaxyOverview(w,h,members,t){
       const rr=R*(0.10+0.88*Math.pow(fr,0.72));
       const ang=arm*TAU/arms+fr*3.4+g.seed+rot;
       const x=cx+Math.cos(ang)*rr,y=cy+Math.sin(ang)*rr;
-      const isFeat=featLive&&S.featured.key===e.model_key;
       const col=e.family_color||g.color;
-      const sz=dotR(e,1.8,7.5)*(isFeat?1.6:1);
-      ctx.beginPath();ctx.arc(x,y,sz,0,TAU);ctx.fillStyle=isFeat?'#fff':col;ctx.globalAlpha=isFeat?1:.85;
-      ctx.shadowColor=isFeat?'#f5d750':col;ctx.shadowBlur=isFeat?16:6;ctx.fill();ctx.shadowBlur=0;ctx.globalAlpha=1;
-      if(isFeat){const k=(t/700)%1;ctx.beginPath();ctx.arc(x,y,sz+3+k*14,0,TAU);ctx.strokeStyle='rgba(245,215,80,'+((1-k)*0.9).toFixed(2)+')';ctx.lineWidth=2;ctx.stroke();S.featured.xy={x,y};}
+      const sz=dotR(e,1.8,7.5);
+      ctx.beginPath();ctx.arc(x,y,sz,0,TAU);ctx.fillStyle=col;ctx.globalAlpha=.85;
+      ctx.shadowColor=col;ctx.shadowBlur=6;ctx.fill();ctx.shadowBlur=0;ctx.globalAlpha=1;
       S.blips.push({x,y,item:nl(e),sz,galaxy:g.id});
     });
-    ctx.textAlign='center';ctx.font='700 15px Inter';
-    const tw=Math.max(ctx.measureText(g.title).width,ctx.measureText(total+' models · click to open').width)+22;
-    const ty=Math.max(30,cy-R-44);
-    roundRect(cx-tw/2,ty-16,tw,40,10);ctx.fillStyle='rgba(6,10,20,.74)';ctx.fill();
+    // picks: the last two arrivals + the best recent ("خفن") for THIS galaxy
+    const byDate=list.slice().sort((a,b)=>new Date(utcify(b.release_date||0))-new Date(utcify(a.release_date||0)));
+    const recent=list.filter(e=>ageDays(e.release_date)<=150);
+    const best=(recent.length?recent:list).slice().sort((a,b)=>(a.rank_overall||9999)-(b.rank_overall||9999))[0];
+    const newest=byDate.slice(0,2);
+    const lines=[];
+    newest.forEach((e,k)=>lines.push({c:'#ffd9a0',t:(k===0?'▲ newest: ':'▲ ')+e.name.slice(0,24)+' · '+ago(e.release_date)}));
+    if(best&&!newest.some(e=>e.model_key===best.model_key))lines.push({c:'#f5d750',t:'★ best: #'+(best.rank_overall||'?')+' '+best.name.slice(0,22)});
+    else if(best&&best.rank_overall<=10)lines.push({c:'#f5d750',t:'★ best in class · #'+best.rank_overall});
+    // name plate + picks
+    ctx.font='700 15px Inter';
+    let tw=Math.max(ctx.measureText(g.title).width,ctx.measureText(total+' models · click to open').width)+22;
+    ctx.font='700 11px Inter';lines.forEach(L=>{tw=Math.max(tw,ctx.measureText(L.t).width+20);});
+    const H=40+(lines.length?8+lines.length*14:0);
+    const ty=Math.max(30,cy-R-44-H+40);
+    roundRect(cx-tw/2,ty-16,tw,H,10);ctx.fillStyle='rgba(6,10,20,.8)';ctx.fill();
     ctx.strokeStyle=hexA(g.color,.4);ctx.lineWidth=1;ctx.stroke();
-    ctx.fillStyle='#fff';ctx.font='700 15px Inter';ctx.fillText(g.title,cx,ty+1);
+    ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font='700 15px Inter';ctx.fillText(g.title,cx,ty+1);
     ctx.fillStyle=hexA(g.color,.95);ctx.font='11px Inter';ctx.fillText(total+' models · click to open',cx,ty+17);
+    ctx.textAlign='left';lines.forEach((L,k)=>{ctx.fillStyle=L.c;ctx.font='700 11px Inter';ctx.fillText(L.t,cx-tw/2+10,ty+34+k*14);});
     S.galaxyBlobs.push({cx,cy,r:Math.max(R*1.18,48),id:g.id});
   });
-  if(featLive&&S.featured.xy){
-    const {x,y}=S.featured.xy;
-    ctx.font='700 12px Inter';const t1='★ '+S.featured.name.slice(0,30);
-    const w1=Math.max(ctx.measureText(t1).width, ctx.measureText(S.featured.sub).width)+18;
-    const right=x<cv._w*0.62, bx=right?x+16:x-16-w1, by=Math.max(20,y-14);
-    roundRect(bx,by,w1,34,9);ctx.fillStyle='rgba(6,10,20,.9)';ctx.fill();
-    ctx.strokeStyle='rgba(245,215,80,.85)';ctx.lineWidth=1.2;ctx.stroke();
-    ctx.strokeStyle='rgba(245,215,80,.5)';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(right?x+14:x-14,by+17);ctx.stroke();
-    ctx.fillStyle='#fff';ctx.textAlign='left';ctx.fillText(t1,bx+9,by+15);
-    ctx.fillStyle='#f5d750';ctx.font='11px Inter';ctx.fillText(S.featured.sub,bx+9,by+29);
-  }
   ctx.textAlign='right';ctx.fillStyle='rgba(107,122,147,.9)';ctx.font='11px Inter';
-  ctx.fillText('4 galaxies · each dot = a model (colour = lab) · size = model size (params, else score) · click a galaxy to open its orbits',w-14,h-12);
+  ctx.fillText('4 galaxies · each dot = a model (colour = lab) · size = model size · click a galaxy to open its orbits',w-14,h-12);
   ctx.textAlign='left';
 }
 function drawGalaxyFocus(w,h,g,list,t){
@@ -673,6 +681,13 @@ function openModel(id){if(!id)return;const m=S.models.find(x=>x.id===id);if(!m)r
       ${full.free_tier_note?`<div class="box" style="margin-top:12px;border-color:rgba(245,158,11,.4)"><span>${esc(full.free_tier_note.label_en)}</span><b>${full.free_tier_note.requests_per_minute} req/min · ${full.free_tier_note.requests_per_day_under_10_credits}–${full.free_tier_note.requests_per_day_at_least_10_credits} req/day</b></div>`:''}`;});}
 window.openModel=openModel;
 
+function renderUpcoming(){const el=$('#upcoming');if(!el)return;const list=(S.upcoming||[]).slice(0,10);
+  if(!list.length){el.classList.add('hidden');return;}
+  const parts=list.map(u=>{const d=u.date?`<span class="dt">${esc(u.date)}</span>`:(u.date_text?`<span class="dt">${esc(u.date_text)}</span>`:'<span class="dt">date TBD</span>');
+    const t=u.url?`<a href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.title.slice(0,72))}</a>`:esc(u.title.slice(0,72));
+    return `<span class="ups">🗓 ${t} · ${d}<span style="color:var(--muted)"> · ${esc(SOURCE_LABEL[u.source_id]||u.source_id)}</span></span>`;});
+  el.innerHTML=`<span class="ups-lbl">⏳ COMING SOON</span>`+parts.join('');
+  el.classList.remove('hidden');}
 function renderWhatsNew(){const wn=S.wn;if(!wn)return;const parts=[];
   (wn.models||[]).slice(0,12).forEach(m=>parts.push(`<span class="wn"><span class="d" style="background:${m.family_color}"></span>${esc(m.name)}${m.lb_rank?` <b style="color:#f5d750">#${m.lb_rank}</b>`:''} · ${ago(m.created)}${m.is_open_weight?' <b style="color:var(--violet)">open-weight</b>':''}</span>`));
   (wn.open_weight_board||[]).slice(0,8).forEach(e=>parts.push(`<span class="wn"><span class="d" style="background:${e.family_color}"></span>${esc(e.name)} · ${esc(e.organization||'')} · idx ${e.index_general} <b style="color:var(--green)">open-weight</b></span>`));
@@ -813,18 +828,24 @@ $('#q').addEventListener('input',renderTracker);
 document.querySelectorAll('.ff').forEach(b=>b.onclick=()=>{S.feedFilter=b.dataset.f;document.querySelectorAll('.ff').forEach(x=>x.classList.toggle('on',x===b));renderFeed();});
 addEventListener('resize',sizeCanvas);
 setInterval(()=>{$('#clock').textContent=new Date().toLocaleTimeString('en-GB');},1000);
-function pickFeature(){const pool=(S.lb||[]).filter(e=>e.index_general!=null&&e.name);if(!pool.length)return;
-  const recent=pool.filter(e=>ageDays(e.release_date)<=120);
-  let arr=(recent.length>=8?recent:pool).slice().sort((a,b)=>ageDays(a.release_date)-ageDays(b.release_date)).slice(0,18);
-  arr=arr.filter(e=>!S.featHist.includes(e.model_key));
-  if(!arr.length){S.featHist=[];arr=(recent.length>=8?recent:pool).slice(0,18);}
-  const e=arr[Math.floor(Math.random()*arr.length)];
-  S.featHist.push(e.model_key);if(S.featHist.length>12)S.featHist.shift();
-  const bits=[];if(e.organization)bits.push(e.organization);
-  if(e.rank_overall)bits.push('llm-stats #'+e.rank_overall);
-  bits.push('released '+ago(e.release_date));
-  S.featured={key:e.model_key,name:e.name,sub:bits.join(' · ')};
-  const el=$('#feat');if(el)el.innerHTML=`<span class="st">★</span><span class="nm">${esc(e.name)}</span><span class="meta">${esc(bits.join(' · '))}</span>`;
+function pickFeature(){
+  if(!S.lb.length)return;
+  const members=galMembers();
+  S.featTurn=(S.featTurn||0);
+  const gid=GALAXIES[S.featTurn%GALAXIES.length].id; const g=GALAXIES.find(x=>x.id===gid);
+  const turn=S.featTurn; S.featTurn++;
+  const list=(members[gid]||[]);
+  if(!list.length){return;}
+  const byDate=list.slice().sort((a,b)=>new Date(utcify(b.release_date||0))-new Date(utcify(a.release_date||0)));
+  const recent=list.filter(e=>ageDays(e.release_date)<=150);
+  const best=(recent.length?recent:list).slice().sort((a,b)=>(a.rank_overall||9999)-(b.rank_overall||9999))[0];
+  const pick=(turn%2===0)?byDate[0]:best;
+  if(!pick)return;
+  const bits=[g.title];if(pick.organization)bits.push(pick.organization);
+  if(pick.rank_overall)bits.push('llm-stats #'+pick.rank_overall);
+  bits.push('released '+ago(pick.release_date));
+  S.featured={key:pick.model_key,name:pick.name,sub:bits.join(' · ')};
+  const el=$('#feat');if(el)el.innerHTML=`<span class="st">★</span><span class="nm">${esc(pick.name)}</span><span class="meta">${esc(bits.join(' · '))}</span>`;
   S.lastMove=0;
 }
 setInterval(()=>{const el=$('#feat');if(!el)return;
