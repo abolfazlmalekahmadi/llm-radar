@@ -55,6 +55,14 @@ main{flex:1;display:grid;grid-template-columns:1fr 360px;min-height:0}
 canvas{width:100%;height:100%;display:block;background:#08111c}
 .hidden{display:none!important}
 .legend{position:absolute;inset-block-end:10px;inset-inline-end:12px;display:flex;flex-wrap:wrap;gap:6px;max-width:62%;z-index:3;justify-content:flex-end}
+#feat{position:absolute;top:12px;inset-inline-start:50%;transform:translateX(-50%) translateY(-8px);z-index:4;display:flex;align-items:center;gap:9px;
+  border:1px solid rgba(245,215,80,.55);background:rgba(8,13,24,.93);border-radius:12px;padding:9px 16px;max-width:70%;
+  box-shadow:0 10px 34px rgba(0,0,0,.55),0 0 0 1px rgba(245,215,80,.08) inset;font-size:13px;opacity:0;pointer-events:none;
+  transition:opacity .6s ease,transform .6s ease}
+#feat.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#feat .st{color:var(--gold);font-size:15px}
+#feat .nm{color:#fff;font-weight:800}
+#feat .meta{color:var(--muted)}
 .chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#c3cfe0;border:1px solid var(--border);border-radius:20px;padding:2px 8px;background:rgba(8,13,24,.7)}
 .chip i{width:8px;height:8px;border-radius:50%;display:inline-block}
 .feed{border-inline-start:1px solid var(--border);background:linear-gradient(180deg,rgba(10,15,27,.7),rgba(6,10,18,.7));display:flex;flex-direction:column;min-height:0}
@@ -162,7 +170,7 @@ td.num{font-family:var(--mono)}
       </div>
       <div class="modes" id="winbar"><span class="lbl">Range:</span></div>
       <div class="hint" id="hint"></div>
-      <div class="canvas-wrap" id="cwrap"><button id="gback" class="btn hidden" style="position:absolute;top:10px;inset-inline-start:12px;z-index:4">← All galaxies</button><canvas id="cv"></canvas><div id="tip" class="tip hidden"></div><div class="legend" id="legend"></div></div>
+      <div class="canvas-wrap" id="cwrap"><button id="gback" class="btn hidden" style="position:absolute;top:10px;inset-inline-start:12px;z-index:4">← All galaxies</button><div id="feat"></div><canvas id="cv"></canvas><div id="tip" class="tip hidden"></div><div class="legend" id="legend"></div></div>
       <div class="panel hidden" id="tracker"></div>
       <div class="panel hidden" id="leaderboard"></div>
       <div class="panel hidden" id="news"></div>
@@ -195,7 +203,7 @@ td.num{font-family:var(--mono)}
 
 <script>
 const $=s=>document.querySelector(s), cv=$('#cv'), ctx=cv.getContext('2d'), TAU=Math.PI*2;
-const S={models:[],lb:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[],wn:null,view:'radar',radarMode:'fresh',windowHours:168,notableOnly:true,sound:false,blips:[],hits:{},feedFilter:'impt',galaxyFocus:null,galaxyBlobs:[]};
+const S={models:[],lb:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[],wn:null,view:'radar',radarMode:'fresh',windowHours:168,notableOnly:true,sound:false,blips:[],hits:{},feedFilter:'impt',galaxyFocus:null,galaxyBlobs:[],featured:null,featHist:[],lastMove:0};
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt=n=>n==null?'–':(n>=1000?n.toLocaleString('en-US'):n);
 const money=n=>n==null?'–':'$'+(n<0.01?n.toPrecision(2):+n.toFixed(4));
@@ -356,10 +364,10 @@ function drawBuzz(t,cx,cy,R,now){
 }
 /* ---------- galaxy view: clusters of models ---------- */
 const GALAXIES=[
-  {id:'flagship',title:'Flagship',sub:'frontier proprietary',color:'#22d3ee',gx:.30,gy:.37,seed:0.4},
-  {id:'open',    title:'Open-weight',sub:'big open models',   color:'#34d399',gx:.71,gy:.34,seed:1.9},
-  {id:'midtier', title:'Mid-tier',sub:'everyday workhorses',  color:'#a855f7',gx:.30,gy:.74,seed:3.1},
-  {id:'small',   title:'Small & fast',sub:'lightweight / cheap',color:'#f59e0b',gx:.72,gy:.76,seed:4.6},
+  {id:'flagship',title:'Flagship',sub:'frontier proprietary',color:'#22d3ee',gx:.30,gy:.37,seed:0.4,spin:0.05},
+  {id:'open',    title:'Open-weight',sub:'big open models',   color:'#34d399',gx:.71,gy:.34,seed:1.9,spin:0.042},
+  {id:'midtier', title:'Mid-tier',sub:'everyday workhorses',  color:'#a855f7',gx:.30,gy:.74,seed:3.1,spin:-0.046},
+  {id:'small',   title:'Small & fast',sub:'lightweight / cheap',color:'#f59e0b',gx:.72,gy:.76,seed:4.6,spin:-0.038},
 ];
 const AGE_RINGS=[{d:7,l:'≤ 1 week'},{d:30,l:'1 month'},{d:90,l:'3 months'},{d:365,l:'1 year'},{d:1e9,l:'older'}];
 function ageDays(created){if(!created)return 1e9;const t=new Date(created).getTime();return isNaN(t)?1e9:(Date.now()-t)/86400000;}
@@ -378,16 +386,18 @@ function drawGalaxy(t){
   if(!S.lb.length){emptyMsg(w/2,h/2,'Leaderboard not loaded yet');return;}
   const members=galMembers();
   if(S.galaxyFocus){const g=GALAXIES.find(x=>x.id===S.galaxyFocus);if(g){drawGalaxyFocus(w,h,g,members[g.id]);return;}}
-  drawGalaxyOverview(w,h,members);
+  drawGalaxyOverview(w,h,members,t);
 }
-function drawGalaxyOverview(w,h,members){
+function drawGalaxyOverview(w,h,members,t){
   const base=Math.min(w,h)*0.155;
   const gb=$('#gback');if(gb)gb.classList.add('hidden');
+  const featLive=S.featured&&!S.galaxyFocus&&(Date.now()-S.lastMove>5000);
   GALAXIES.forEach(g=>{
     const list=members[g.id].slice().sort((a,b)=>b.index_general-a.index_general);
     const total=list.length;if(!total)return;
     const R=base*(0.74+0.5*Math.min(1,total/90));
     const cx=w*g.gx,cy=h*g.gy;
+    const rot=(t/1000)*g.spin;
     const grd=ctx.createRadialGradient(cx,cy,3,cx,cy,R*1.6);
     grd.addColorStop(0,hexA(g.color,.30));grd.addColorStop(.45,hexA(g.color,.08));grd.addColorStop(1,'rgba(0,0,0,0)');
     ctx.fillStyle=grd;ctx.beginPath();ctx.arc(cx,cy,R*1.6,0,TAU);ctx.fill();
@@ -397,12 +407,14 @@ function drawGalaxyOverview(w,h,members){
     draw.forEach((e,i)=>{
       const arm=i%arms,fr=draw.length>1?i/(draw.length-1):0;
       const rr=R*(0.10+0.88*Math.pow(fr,0.72));
-      const ang=arm*TAU/arms+fr*3.4+g.seed;
+      const ang=arm*TAU/arms+fr*3.4+g.seed+rot;
       const x=cx+Math.cos(ang)*rr,y=cy+Math.sin(ang)*rr;
+      const isFeat=featLive&&S.featured.key===e.model_key;
       const col=e.family_color||g.color;
-      const sz=Math.max(1.6,Math.min(7,Math.log10((e.context||1000))/1.4));
-      ctx.beginPath();ctx.arc(x,y,sz,0,TAU);ctx.fillStyle=col;ctx.globalAlpha=.85;
-      ctx.shadowColor=col;ctx.shadowBlur=6;ctx.fill();ctx.shadowBlur=0;ctx.globalAlpha=1;
+      const sz=(Math.max(1.6,Math.min(7,Math.log10((e.context||1000))/1.4)))*(isFeat?1.7:1);
+      ctx.beginPath();ctx.arc(x,y,sz,0,TAU);ctx.fillStyle=isFeat?'#fff':col;ctx.globalAlpha=isFeat?1:.85;
+      ctx.shadowColor=isFeat?'#f5d750':col;ctx.shadowBlur=isFeat?16:6;ctx.fill();ctx.shadowBlur=0;ctx.globalAlpha=1;
+      if(isFeat){const k=(t/700)%1;ctx.beginPath();ctx.arc(x,y,sz+3+k*14,0,TAU);ctx.strokeStyle='rgba(245,215,80,'+((1-k)*0.9).toFixed(2)+')';ctx.lineWidth=2;ctx.stroke();S.featured.xy={x,y};}
       S.blips.push({x,y,item:nl(e),sz,galaxy:g.id});
     });
     ctx.textAlign='center';ctx.font='700 15px Inter';
@@ -414,6 +426,17 @@ function drawGalaxyOverview(w,h,members){
     ctx.fillStyle=hexA(g.color,.95);ctx.font='11px Inter';ctx.fillText(total+' models · click to open',cx,ty+17);
     S.galaxyBlobs.push({cx,cy,r:Math.max(R*1.18,48),id:g.id});
   });
+  if(featLive&&S.featured.xy){
+    const {x,y}=S.featured.xy;
+    ctx.font='700 12px Inter';const t1='★ '+S.featured.name.slice(0,30);
+    const w1=Math.max(ctx.measureText(t1).width, ctx.measureText(S.featured.sub).width)+18;
+    const right=x<cv._w*0.62, bx=right?x+16:x-16-w1, by=Math.max(20,y-14);
+    roundRect(bx,by,w1,34,9);ctx.fillStyle='rgba(6,10,20,.9)';ctx.fill();
+    ctx.strokeStyle='rgba(245,215,80,.85)';ctx.lineWidth=1.2;ctx.stroke();
+    ctx.strokeStyle='rgba(245,215,80,.5)';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(right?x+14:x-14,by+17);ctx.stroke();
+    ctx.fillStyle='#fff';ctx.textAlign='left';ctx.fillText(t1,bx+9,by+15);
+    ctx.fillStyle='#f5d750';ctx.font='11px Inter';ctx.fillText(S.featured.sub,bx+9,by+29);
+  }
   ctx.textAlign='right';ctx.fillStyle='rgba(107,122,147,.9)';ctx.font='11px Inter';
   ctx.fillText('4 galaxies · each dot = a model (colour = lab) · size = context · click a galaxy to open its orbits',w-14,h-12);
   ctx.textAlign='left';
@@ -461,10 +484,10 @@ function drawGalaxyFocus(w,h,g,list){
 }
 function loop(t){const w=$('#cwrap').clientWidth,h=$('#cwrap').clientHeight;
   if(Math.abs(w-(cv._w||0))>1||Math.abs(h-(cv._h||0))>1)sizeCanvas();
-  if(S.view==='radar')drawRadar(t);else if(S.view==='galaxy')drawGalaxy();requestAnimationFrame(loop);}
+  if(S.view==='radar')drawRadar(t);else if(S.view==='galaxy')drawGalaxy(t);requestAnimationFrame(loop);}
 
 let hover=null;
-cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;let best=null,bd=12;
+cv.addEventListener('mousemove',e=>{S.lastMove=Date.now();const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;let best=null,bd=12;
   for(const b of S.blips){const d=Math.hypot(b.x-mx,b.y-my);if(d<bd){bd=d;best=b;}}
   hover=best;const tip=$('#tip');
   if(best){const m=best.item;tip.classList.remove('hidden');tip.style.left=Math.min(mx+14,r.width-290)+'px';tip.style.top=(my+14)+'px';
@@ -589,6 +612,24 @@ $('#q').addEventListener('input',renderTracker);
 document.querySelectorAll('.ff').forEach(b=>b.onclick=()=>{S.feedFilter=b.dataset.f;document.querySelectorAll('.ff').forEach(x=>x.classList.toggle('on',x===b));renderFeed();});
 addEventListener('resize',sizeCanvas);
 setInterval(()=>{$('#clock').textContent=new Date().toLocaleTimeString('en-GB');},1000);
+function pickFeature(){const pool=(S.lb||[]).filter(e=>e.index_general!=null&&e.name);if(!pool.length)return;
+  const recent=pool.filter(e=>ageDays(e.release_date)<=120);
+  let arr=(recent.length>=8?recent:pool).slice().sort((a,b)=>ageDays(a.release_date)-ageDays(b.release_date)).slice(0,18);
+  arr=arr.filter(e=>!S.featHist.includes(e.model_key));
+  if(!arr.length){S.featHist=[];arr=(recent.length>=8?recent:pool).slice(0,18);}
+  const e=arr[Math.floor(Math.random()*arr.length)];
+  S.featHist.push(e.model_key);if(S.featHist.length>12)S.featHist.shift();
+  const bits=[];if(e.organization)bits.push(e.organization);
+  if(e.rank_overall)bits.push('llm-stats #'+e.rank_overall);
+  bits.push('released '+ago(e.release_date));
+  S.featured={key:e.model_key,name:e.name,sub:bits.join(' · ')};
+  const el=$('#feat');if(el)el.innerHTML=`<span class="st">★</span><span class="nm">${esc(e.name)}</span><span class="meta">${esc(bits.join(' · '))}</span>`;
+  S.lastMove=0;
+}
+setInterval(()=>{const el=$('#feat');if(!el)return;
+  const show=S.view==='galaxy'&&!S.galaxyFocus&&!!S.featured&&(Date.now()-S.lastMove>5000);
+  el.classList.toggle('show',show);},1000);
+setTimeout(pickFeature,6000);setInterval(pickFeature,5*60*1000);
 sizeCanvas();loadAll();connect();applyHint();requestAnimationFrame(loop);setInterval(loadAll,60000);
 (function(){const gq=new URLSearchParams(location.search).get('g');
   if(gq&&GALAXIES.some(g=>g.id===gq)){S.view='galaxy';S.galaxyFocus=gq;
