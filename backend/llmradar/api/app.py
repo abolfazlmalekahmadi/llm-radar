@@ -264,12 +264,20 @@ def list_models(
 def radar(session: Session = Depends(get_db), limit: int = Query(400, ge=1, le=1000)) -> dict[str, Any]:
     """Compact model list for the radar/galaxy visualisations."""
     rows = session.scalars(
-        select(Model).where(Model.active.is_(True)).order_by(Model.created.desc()).limit(limit)
+        select(Model).where(Model.active.is_(True))
+        .order_by(func.coalesce(Model.first_seen_at, Model.created).desc())
+        .limit(limit)
     ).all()
     lb_entries = session.scalars(
         select(LeaderboardEntry).where(LeaderboardEntry.source_id == LB_SOURCE)
     ).all()
     lb_index = build_index(lb_entries)
+    ann_rows = session.execute(
+        select(Event.model_id, func.max(Event.created_at))
+        .where(Event.type == "NEW_MODEL", Event.model_id.is_not(None))
+        .group_by(Event.model_id)
+    ).all()
+    announced = {mid: ts for mid, ts in ann_rows}
     items = []
     for m in rows:
         pm = m.pricing_per_million or {}
@@ -280,6 +288,7 @@ def radar(session: Session = Depends(get_db), limit: int = Query(400, ge=1, le=1
             "id": m.id, "name": m.canonical_name, "provider": m.provider,
             "family": fam, "family_color": color,
             "context_length": m.context_length, "created": _iso(m.created),
+            "discovered": _iso(m.first_seen_at), "announced": _iso(announced.get(m.id)),
             "prompt": pm.get("prompt"), "completion": pm.get("completion"),
             "is_free": m.is_free, "is_open_weight": m.is_open_weight,
             "score": _elo(m), "modality": m.modality,

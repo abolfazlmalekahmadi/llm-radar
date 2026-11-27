@@ -167,6 +167,18 @@ td.num{font-family:var(--mono)}
 .nw{border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--panel)}
 .nw .t{font-weight:600}.nw .s{color:var(--muted);font-size:12px;margin-top:3px}
 .nw .m{font-size:11px;color:var(--muted);margin-top:5px;font-family:var(--mono)}
+.sec-h{font:800 15px Inter;color:var(--txt);margin:2px 0 10px;display:flex;align-items:baseline;gap:8px}
+.sec-sub{color:var(--muted);font:400 11px Inter}
+.scout-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin-bottom:18px}
+.scc{border:1px solid var(--border);border-inline-start:4px solid var(--cyan);border-radius:10px;padding:9px 11px;background:var(--panel)}
+.scc.released{border-inline-start-color:var(--green)}
+.scc.rumor{border-inline-start-color:var(--amber)}
+.scc .t{display:flex;align-items:center;gap:6px;font-size:13px;flex-wrap:wrap}
+.scc .s{font-size:12px;margin-top:4px}
+.scc .m{color:var(--muted);font-size:10px;font-family:var(--mono);margin-top:5px}
+.tag.kb-spotted{color:var(--green);border-color:rgba(52,211,153,.45)}
+.tag.kb-coming{color:var(--cyan);border-color:rgba(34,211,238,.5)}
+.tag.kb-rumor{color:var(--amber);border-color:rgba(245,158,11,.5)}
 .tip{position:absolute;pointer-events:none;background:rgba(8,13,24,.97);border:1px solid var(--cyan);border-radius:9px;padding:8px 10px;font-size:12px;max-width:280px;box-shadow:0 8px 30px rgba(0,0,0,.6);z-index:5}
 .tip b{font-family:var(--mono)}
 .drawer{position:absolute;inset-block:0;inset-inline-end:0;width:min(540px,92%);background:rgba(7,11,20,.98);border-inline-start:1px solid var(--border2);overflow:auto;padding:18px;z-index:6;box-shadow:-30px 0 60px rgba(0,0,0,.6)}
@@ -246,7 +258,6 @@ td.num{font-family:var(--mono)}
     </aside>
   </main>
 
-  <div class="upstrip hidden" id="upcoming"></div>
   <div class="whatsnew" id="whatsnew"><span class="wn-lbl">🆕 WHAT'S NEW (72h)</span><span class="wn">loading…</span></div>
   <footer class="ticker"><div class="track" id="tick"><span class="pk">loading…</span></div></footer>
 </div>
@@ -286,7 +297,7 @@ async function loadAll(){
   if(rad)S.models=rad.items||[];
   if(lb)S.lb=lb.items||[];
   if(wn){S.wn=wn;renderWhatsNew();}
-  if(up){S.scout=up.items||[];S.upcoming=S.scout.filter(x=>x.kind==='upcoming');renderUpcoming();}
+  if(up){S.scout=up.items||[];S.upcoming=S.scout.filter(x=>x.kind==='upcoming');if(S.view==='news')renderNews();}
   if(nm){S.nmEvents=nm.items||[];renderNewModels();}
   if(evI)S.eventsImpt=evI.items||[];
   if(evA)S.eventsAll=evA.items||[];
@@ -326,9 +337,10 @@ function initialNotice(){
 }
 
 /* ---------- normalize ---------- */
-const nm=m=>({id:m.id,name:m.name,sub:m.provider,context:m.context_length,price:m.prompt,priceOut:m.completion,
-  created:m.created,family:m.family,color:m.family_color,open:m.is_open_weight,free:m.is_free,idx:null,
-  rank:m.lb_rank==null?null:m.lb_rank,index:m.lb_index==null?null:m.lb_index,params:m.lb_params,imp:m.importance||0,src:'OpenRouter'});
+const nm=m=>{const a=m.announced?new Date(utcify(m.announced)).getTime():0,c=m.created?new Date(utcify(m.created)).getTime():0;
+  return {id:m.id,name:m.name,sub:m.provider,context:m.context_length,price:m.prompt,priceOut:m.completion,
+  created:(a&&a>c)?m.announced:m.created,released:m.created,announced:m.announced,family:m.family,color:m.family_color,open:m.is_open_weight,free:m.is_free,idx:null,
+  rank:m.lb_rank==null?null:m.lb_rank,index:m.lb_index==null?null:m.lb_index,params:m.lb_params,imp:m.importance||0,src:'OpenRouter'};};
 const nl=e=>({id:null,name:e.name,sub:e.organization,context:e.context,price:e.input_price,priceOut:e.output_price,
   created:e.release_date,family:e.family,color:e.family_color,open:e.is_open_weight,free:false,idx:e.index_general,rank:e.rank_overall,
   params:e.params,imp:e.rank_overall==null?0:(e.rank_overall<=3?3:e.rank_overall<=10?2:e.rank_overall<=30?1:0),src:'llm-stats'});
@@ -659,6 +671,7 @@ cv.addEventListener('mousemove',e=>{S.lastMove=Date.now();const r=cv.getBounding
   if(best){const m=best.item;tip.classList.remove('hidden');tip.style.left=Math.min(mx+14,r.width-290)+'px';tip.style.top=(my+14)+'px';
     tip.innerHTML=`<div style="font-weight:700">${esc(m.name)}</div><div style="color:var(--muted)">${esc(m.sub||'')} · via ${esc(m.src||'')}</div>
       <div>context: <b>${fmt(m.context)}</b>${m.params?` · size <b>${Math.round(m.params/1e9)}B</b> params`:''}</div>
+      ${m.announced?`<div style="color:var(--muted)">added ${ago(m.announced)}${m.released&&m.released!==m.created?` · released ${(m.released||'').slice(0,10)}`:''}</div>`:''}
       <div>input: <b>${money(m.price)}</b> · output: <b>${money(m.priceOut)}</b> /1M</div>
       ${m.rank?`<div>llm-stats rank: <b style="color:#f5d750">#${m.rank}</b>${m.index!=null?` · index ${m.index}`:''}</div>`:''}
       ${m.imp>=1?`<div style="color:#f5d750">${impTxt(m.imp)}</div>`:''}
@@ -763,9 +776,17 @@ function renderSources(){$('#sources').innerHTML=`<div class="srcgrid">${S.sourc
     <small>${s.category} · ${s.method} · trust ${s.trust}</small>
     <div style="color:var(--muted);font-size:11px;margin-top:4px">${status}
     ${s.last_error?`<div style="color:var(--red)">${esc((s.last_error||'').slice(0,120))}</div>`:''}</div></div>`;}).join('')}</div>`;}
-function renderNews(){if(!S.news.length){$('#news').innerHTML='<div class="empty">No news yet.</div>';return;}
-  $('#news').innerHTML=`<div class="news">${S.news.map(n=>`<div class="nw"><div class="t">${n.url?`<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title||'')}</a>`:esc(n.title||'')}</div>
-    ${n.summary?`<div class="s">${esc(n.summary)}</div>`:''}<div class="m">via ${esc(SOURCE_LABEL[n.source_id]||n.source_id)} · ${esc(n.category)} · ${ago(n.published_at||n.first_seen_at)}</div></div>`).join('')}</div>`;}
+function renderNews(){
+  const scout=(S.scout||[]);
+  const scoutSec=scout.length?`<div class="sec-h">🛰️ Scout — early signals <span class="sec-sub">read from news · official blogs · reddit · HN</span></div>
+    <div class="scout-grid">${scout.map(u=>{const kb=u.kind==='upcoming'?'coming':(u.kind==='rumor'?'rumor':'spotted');
+      return `<div class="scc ${u.kind}"><div class="t">${u.model?`<b>${esc(u.model)}</b> `:''}<span class="tag kb-${kb}">${kb}</span></div>
+        <div class="s"><a href="${esc(u.url||'#')}" target="_blank" rel="noopener">${esc(u.title)}</a></div>
+        <div class="m">${u.date?`<b style="color:var(--gold)">date ${esc(u.date)}</b> · `:''}via ${esc(SOURCE_LABEL[u.source_id]||u.source_id)} · ${ago(u.published_at)}</div></div>`;}).join('')}</div>`:'';
+  const newsSec=(S.news||[]).length?`<div class="sec-h">📰 News</div><div class="news">${S.news.map(n=>`<div class="nw"><div class="t">${n.url?`<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title||'')}</a>`:esc(n.title||'')}</div>
+    ${n.summary?`<div class="s">${esc(n.summary)}</div>`:''}<div class="m">via ${esc(SOURCE_LABEL[n.source_id]||n.source_id)} · ${esc(n.category)} · ${ago(n.published_at||n.first_seen_at)}</div></div>`).join('')}</div>`:'<div class="empty">No news yet.</div>';
+  $('#news').innerHTML=scoutSec+newsSec;
+}
 function renderTracker(){
   const wq=($('#q').value||'').toLowerCase();
   const f=S.tf||(S.tf={lab:'all',type:'all',sort:'released',dir:-1,fresh:false});
