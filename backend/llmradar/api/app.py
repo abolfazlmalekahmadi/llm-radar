@@ -284,6 +284,7 @@ def radar(session: Session = Depends(get_db), limit: int = Query(400, ge=1, le=1
             "score": _elo(m), "modality": m.modality,
             "lb_rank": lb_rank, "lb_index": e.index_general if e else None,
             "lb_open": e.is_open_weight if e else None,
+            "lb_params": e.params if e else None,
             "importance": _importance(lb_rank, fam, m.is_open_weight),
         })
     providers = sorted({i["provider"] for i in items if i["provider"]})
@@ -502,6 +503,7 @@ def whats_new(session: Session = Depends(get_db), hours: int = Query(48, ge=1, l
             "context_length": m.context_length, "prompt": pm.get("prompt"),
             "completion": pm.get("completion"), "is_open_weight": m.is_open_weight, "is_free": m.is_free,
             "lb_rank": e.rank_overall if e else None, "lb_index": e.index_general if e else None,
+            "lb_params": e.params if e else None,
             "importance": _importance(e.rank_overall if e else None, fam, m.is_open_weight),
         })
     cut_date = (now - dt.timedelta(days=60)).date().isoformat()
