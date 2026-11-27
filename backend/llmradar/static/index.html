@@ -103,10 +103,34 @@ canvas{width:100%;height:100%;display:block;background:#08111c}
 .pk{display:inline-flex;gap:8px;align-items:center;font-size:12px}.pk b{font-family:var(--mono)}
 .up{color:var(--green)}.down{color:var(--red)}
 .panel{flex:1;overflow:auto;padding:14px}
-.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:2;background:var(--bg)}
-.sel{background:var(--panel);border:1px solid var(--border2);color:var(--txt);border-radius:9px;padding:7px 11px;font:13px Inter;cursor:pointer}
-.sel:hover{border-color:var(--cyan)}.sel:focus{outline:none;border-color:var(--cyan)}
-.cnt{color:var(--muted);font-size:12px;margin-inline-start:auto;font-family:var(--mono)}
+.tbar{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;padding:12px 14px;margin-bottom:14px;
+  border:1px solid var(--border);border-radius:14px;background:linear-gradient(180deg,rgba(12,20,36,.75),rgba(8,13,24,.5));
+  position:sticky;top:0;z-index:3;box-shadow:0 8px 22px rgba(0,0,0,.3)}
+.tgrp{display:flex;flex-direction:column;gap:6px}
+.tgrp>label{font-size:10px;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);font-weight:600}
+.seg{display:flex;gap:5px;flex-wrap:wrap}
+.seg button{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:20px;padding:6px 12px;font:12px Inter;cursor:pointer;transition:.15s}
+.seg button:hover{border-color:var(--border2);color:#fff}
+.seg button.on{background:rgba(34,211,238,.10);border-color:var(--cyan);color:var(--cyan);box-shadow:inset 0 0 0 1px rgba(34,211,238,.2)}
+.sel{appearance:none;-webkit-appearance:none;cursor:pointer;border:1px solid var(--border2);color:var(--txt);border-radius:10px;
+  padding:8px 30px 8px 12px;font:13px Inter;background-color:var(--panel);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7a93' stroke-width='2.4'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 10px center}
+.sel:hover{border-color:var(--cyan)}.sel:focus{outline:none;border-color:var(--cyan);box-shadow:0 0 0 3px rgba(34,211,238,.12)}
+.tnew{display:inline-flex;align-items:center;gap:7px;font:12px Inter;color:var(--muted);cursor:pointer;border:1px solid var(--border);border-radius:20px;padding:7px 13px;background:transparent;transition:.15s}
+.tnew:hover{color:#fff;border-color:var(--border2)}
+.tnew.on{border-color:var(--amber);color:var(--amber);background:rgba(245,158,11,.10)}
+.cnt{color:var(--muted);font-size:12px;font-family:var(--mono);align-self:center;padding-bottom:6px}
+#tracker th{position:static}
+th[data-k]{cursor:pointer;user-select:none;transition:color .15s}
+th[data-k]:hover{color:var(--txt)}
+th.on{color:var(--cyan)}
+th .ar{font-size:9px;margin-inline-start:3px}
+tbody tr.isnew{background:linear-gradient(90deg,rgba(245,158,11,.13),transparent 55%)}
+tbody tr.isnew td:first-child{box-shadow:inset 3px 0 0 var(--amber)}
+tbody tr.isnew24 td:first-child{animation:newpulse 1.9s ease-in-out infinite}
+@keyframes newpulse{0%,100%{background:transparent}50%{background:rgba(245,158,11,.18)}}
+.pill.new{color:var(--amber);border-color:rgba(245,158,11,.55);font-weight:700}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
 th{position:sticky;top:0;background:var(--panel2);color:var(--muted);cursor:pointer;font-weight:500;z-index:1}
@@ -678,10 +702,11 @@ function renderNews(){if(!S.news.length){$('#news').innerHTML='<div class="empty
   $('#news').innerHTML=`<div class="news">${S.news.map(n=>`<div class="nw"><div class="t">${n.url?`<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title||'')}</a>`:esc(n.title||'')}</div>
     ${n.summary?`<div class="s">${esc(n.summary)}</div>`:''}<div class="m">via ${esc(SOURCE_LABEL[n.source_id]||n.source_id)} · ${esc(n.category)} · ${ago(n.published_at||n.first_seen_at)}</div></div>`).join('')}</div>`;}
 function renderTracker(){
-  const q=($('#q').value||'').toLowerCase();
-  const f=S.tf||(S.tf={lab:'all',type:'all',sort:'newest'});
+  const wq=($('#q').value||'').toLowerCase();
+  const f=S.tf||(S.tf={lab:'all',type:'all',sort:'released',dir:-1,fresh:false});
+  const num=(v,d)=>v==null?d:v;
   let rows=(S.models||[]).slice();
-  if(q)rows=rows.filter(m=>((m.name||'')+' '+(m.id||'')+' '+(m.provider||'')).toLowerCase().includes(q));
+  if(wq)rows=rows.filter(m=>((m.name||'')+' '+(m.id||'')+' '+(m.provider||'')).toLowerCase().includes(wq));
   if(f.lab!=='all')rows=rows.filter(m=>m.family===f.lab);
   if(f.type==='open')rows=rows.filter(m=>m.is_open_weight);
   else if(f.type==='closed')rows=rows.filter(m=>!m.is_open_weight);
@@ -689,38 +714,47 @@ function renderTracker(){
   else if(f.type==='tools')rows=rows.filter(m=>(m.supported_parameters||[]).includes('tools'));
   else if(f.type==='reasoning')rows=rows.filter(m=>(m.supported_parameters||[]).includes('reasoning'));
   else if(f.type==='ranked')rows=rows.filter(m=>m.lb_rank!=null);
-  const num=(v,d)=>(v==null?d:v);
-  const sorts={
-    newest:(a,b)=>new Date(utcify(b.created||0))-new Date(utcify(a.created||0)),
-    rank:(a,b)=>num(a.lb_rank,1e9)-num(b.lb_rank,1e9),
-    context:(a,b)=>(b.context_length||0)-(a.context_length||0),
-    big:(a,b)=>num(b.lb_params,0)-num(a.lb_params,0),
-    inprice:(a,b)=>num(a.prompt,1e9)-num(b.prompt,1e9),
-    outprice:(a,b)=>num(a.completion,1e9)-num(b.completion,1e9),
+  if(f.fresh)rows=rows.filter(m=>ageDays(m.created)<=7);
+  const cmp={
     name:(a,b)=>String(a.name).localeCompare(String(b.name)),
+    family:(a,b)=>String(a.family||'').localeCompare(String(b.family||'')),
+    size:(a,b)=>num(a.lb_params,-1)-num(b.lb_params,-1),
+    context:(a,b)=>(a.context_length||0)-(b.context_length||0),
+    input:(a,b)=>num(a.prompt,1e9)-num(b.prompt,1e9),
+    output:(a,b)=>num(a.completion,1e9)-num(b.completion,1e9),
+    released:(a,b)=>new Date(utcify(a.created||0))-new Date(utcify(b.created||0)),
+    rank:(a,b)=>num(a.lb_rank,1e9)-num(b.lb_rank,1e9),
   };
-  rows.sort(sorts[f.sort]||sorts.newest);
+  rows.sort((a,b)=>(cmp[f.sort]||cmp.released)(a,b)*f.dir);
   const labs=[...new Set((S.models||[]).map(m=>m.family).filter(Boolean))].sort();
-  const opt=(v,l,cur)=>`<option value="${v}"${cur===v?' selected':''}>${l}</option>`;
-  const bar=`<div class="toolbar">
-    <select id="t-lab" class="sel">${opt('all','All labs',f.lab)}${labs.map(l=>opt(l,l,f.lab)).join('')}</select>
-    <select id="t-type" class="sel">${opt('all','All types',f.type)}${opt('open','Open-weight',f.type)}${opt('closed','Proprietary',f.type)}${opt('free','Free tier',f.type)}${opt('tools','Tool use',f.type)}${opt('reasoning','Reasoning',f.type)}${opt('ranked','Ranked on llm-stats',f.type)}</select>
-    <select id="t-sort" class="sel">${opt('newest','Newest first',f.sort)}${opt('rank','Best rank',f.sort)}${opt('big','Largest model',f.sort)}${opt('context','Largest context',f.sort)}${opt('inprice','Cheapest input',f.sort)}${opt('outprice','Cheapest output',f.sort)}${opt('name','Name A–Z',f.sort)}</select>
-    <span class="cnt">${rows.length} model${rows.length===1?'':'s'}${rows.length>400?' · showing first 400':''}</span></div>`;
-  const body=rows.slice(0,400).map(m=>{const p=(m.supported_parameters||[]);
-    return `<tr onclick="openModel('${m.id}')"><td>${esc(m.name)}${m.is_free?' <span class="pill free">free</span>':''}${m.is_open_weight?' <span class="pill ow">open</span>':''}${p.includes('tools')?' <span class="pill">tools</span>':''}</td>
-      <td><span class="pill" style="color:${m.family_color||'#94a3b8'}">${esc(m.family||'')}</span></td>
-      <td class="num">${fmt(m.lb_params?Math.round(m.lb_params/1e9)+'B':null)}</td>
-      <td class="num">${fmt(m.context_length)}</td>
-      <td class="num">${money(m.prompt)}</td>
-      <td class="num">${money(m.completion)}</td>
-      <td class="num" style="color:var(--muted)">${(m.created||'').slice(0,10)}</td>
-      <td>${m.lb_rank?`<span class="pill rank">#${m.lb_rank}</span>`:'–'}</td></tr>`;}).join('');
-  $('#tracker').innerHTML=bar+`<table><thead><tr><th>Model</th><th>Lab</th><th>size</th><th>context</th><th>input /1M</th><th>output /1M</th><th>released</th><th>rank</th></tr></thead><tbody>${body||'<tr><td colspan="8" class="empty">No models match these filters.</td></tr>'}</tbody></table>`;
-  const lb=$('#t-lab'),ty=$('#t-type'),so=$('#t-sort');
-  if(lb)lb.onchange=e=>{f.lab=e.target.value;renderTracker();};
-  if(ty)ty.onchange=e=>{f.type=e.target.value;renderTracker();};
-  if(so)so.onchange=e=>{f.sort=e.target.value;renderTracker();};
+  const TYPES=[['all','All'],['open','Open-weight'],['closed','Proprietary'],['free','Free'],['tools','Tool use'],['reasoning','Reasoning'],['ranked','Ranked']];
+  const newCount=(S.models||[]).filter(m=>ageDays(m.created)<=7).length;
+  const tbar=`<div class="tbar">
+    <div class="tgrp"><label>Lab</label><select id="t-lab" class="sel">${['all',...labs].map(l=>`<option value="${l}"${f.lab===l?' selected':''}>${l==='all'?'All labs':esc(l)}</option>`).join('')}</select></div>
+    <div class="tgrp" style="flex:1;min-width:220px"><label>Type</label><div class="seg">${TYPES.map(([v,l])=>`<button data-t="${v}" class="${f.type===v?'on':''}">${l}</button>`).join('')}</div></div>
+    <div class="tgrp"><label>&nbsp;</label><button id="t-fresh" class="tnew ${f.fresh?'on':''}">🆕 New ≤ 7d${newCount?' ('+newCount+')':''}</button></div>
+    <div class="tgrp"><label>&nbsp;</label><span class="cnt">${rows.length} shown${rows.length>400?' · first 400':''}</span></div>
+  </div>`;
+  const cell=(m,k)=>{const p=(m.supported_parameters||[]),age=ageDays(m.created);
+    if(k==='name')return `${esc(m.name)}${age<=7?' <span class="pill new">new</span>':''}${m.is_free?' <span class="pill free">free</span>':''}${m.is_open_weight?' <span class="pill ow">open</span>':''}${p.includes('tools')?' <span class="pill">tools</span>':''}`;
+    if(k==='family')return `<span class="pill" style="color:${m.family_color||'#94a3b8'}">${esc(m.family||'')}</span>`;
+    if(k==='size')return fmt(m.lb_params?Math.round(m.lb_params/1e9)+'B':null);
+    if(k==='context')return fmt(m.context_length);
+    if(k==='input')return money(m.prompt);
+    if(k==='output')return money(m.completion);
+    if(k==='released')return `<span style="color:var(--muted)">${(m.created||'').slice(0,10)}</span>`;
+    if(k==='rank')return m.lb_rank?`<span class="pill rank">#${m.lb_rank}</span>`:'–';
+    return '';};
+  const COLS=[['name','Model'],['family','Lab'],['size','size'],['context','context'],['input','input /1M'],['output','output /1M'],['released','released'],['rank','rank']];
+  const head=COLS.map(([k,l])=>`<th data-k="${k}" class="${f.sort===k?'on':''}">${l}<span class="ar">${f.sort===k?(f.dir>0?'▲':'▼'):''}</span></th>`).join('');
+  const body=rows.slice(0,400).map(m=>{const age=ageDays(m.created);
+    return `<tr class="${age<=7?(age<=1?'isnew isnew24':'isnew'):''}" onclick="openModel('${m.id}')">${COLS.map(([k])=>`<td class="${['size','context','input','output'].includes(k)?'num':''}">${cell(m,k)}</td>`).join('')}</tr>`;}).join('');
+  $('#tracker').innerHTML=tbar+`<table><thead><tr>${head}</tr></thead><tbody>${body||'<tr><td colspan="8" class="empty">No models match these filters.</td></tr>'}</tbody></table>`;
+  $('#t-lab').onchange=e=>{f.lab=e.target.value;renderTracker();};
+  const tf=$('#t-fresh');if(tf)tf.onclick=()=>{f.fresh=!f.fresh;renderTracker();};
+  $('#tracker').querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{f.type=b.dataset.t;renderTracker();});
+  $('#tracker').querySelectorAll('th[data-k]').forEach(th=>th.onclick=()=>{const k=th.dataset.k;
+    if(f.sort===k)f.dir=-f.dir;else{f.sort=k;f.dir=({name:1,family:1,size:-1,context:-1,input:1,output:1,released:-1,rank:1})[k]||1;}renderTracker();});
 }
 function renderLeaderboard(){const ow=($('#lb-ow')&&$('#lb-ow').checked);let rows=S.lb.filter(e=>!ow||e.is_open_weight);
   $('#leaderboard').innerHTML=`<div style="margin-bottom:8px"><label style="color:var(--muted);font-size:12px"><input type="checkbox" id="lb-ow" ${ow?'checked':''}> open-weight only</label></div>
