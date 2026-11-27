@@ -217,8 +217,9 @@ const S={models:[],lb:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[]
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt=n=>n==null?'–':(n>=1000?n.toLocaleString('en-US'):n);
 const money=n=>n==null?'–':'$'+(n<0.01?n.toPrecision(2):+n.toFixed(4));
-const ago=iso=>{if(!iso)return'';const d=(Date.now()-new Date(iso).getTime())/1000;
+const ago=iso=>{if(!iso)return'';const d=(Date.now()-new Date(utcify(iso)).getTime())/1000;
   if(isNaN(d))return'';if(d<60)return'just now';if(d<3600)return Math.floor(d/60)+'m ago';if(d<86400)return Math.floor(d/3600)+'h ago';return Math.floor(d/86400)+'d ago';};
+const utcify=s=>{const t=String(s);return(/^\d{4}-\d{2}-\d{2}T/.test(t)&&!/[zZ]|[+-]\d\d:?\d\d$/.test(t))?t+'Z':t;};
 const esc=s=>(s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const impTxt=t=>['','notable','important','top of the board'][t]||'';
 const SOURCE_LABEL={openrouter_models:'OpenRouter',llm_stats_leaderboard:'llm-stats'};
@@ -266,7 +267,7 @@ function initialNotice(){
   ((S.wn&&S.wn.models)||[]).forEach(m=>add({name:m.name,organization:m.provider,lb_rank:m.lb_rank,lb_index:m.lb_index,is_open_weight:m.is_open_weight,created:m.created}));
   (S.models||[]).forEach(m=>{if(m.lb_rank!=null||m.lb_index!=null)add({name:m.name,organization:m.provider,lb_rank:m.lb_rank,lb_index:m.lb_index,is_open_weight:m.is_open_weight,created:m.created});});
   (S.lb||[]).forEach(e=>add({name:e.name,organization:e.organization,lb_rank:e.rank_overall,lb_index:e.index_general,is_open_weight:e.is_open_weight,created:e.release_date}));
-  const recent=cands.filter(m=>ageDays(m.created)<=45&&isNotable(m));
+  const recent=cands.filter(m=>ageDays(m.created)<=7&&isNotable(m));
   recent.sort((a,b)=>((b.is_open_weight?1:0)-(a.is_open_weight?1:0))||(((a.lb_rank!=null?a.lb_rank:a.lb_index)||999)-((b.lb_rank!=null?b.lb_rank:b.lb_index)||999)));
   if(recent[0])showNotice(noticeFor(recent[0]),35000);
 }
@@ -309,7 +310,7 @@ function emptyMsg(cx,cy,txt){ctx.fillStyle='#6b7a93';ctx.font='13px Inter';ctx.t
 const WINDOWS=[{h:24,l:'24h',r:['6h','12h','18h','24h']},{h:168,l:'7d',r:['2d','4d','6d','7d']},
   {h:720,l:'30d',r:['1w','2w','3w','30d']},{h:0,l:'all',r:['24h','this week','this month','older']}];
 function winOf(){return WINDOWS.find(w=>w.h===S.windowHours)||WINDOWS[1];}
-function ageHours(created,now){if(!created)return Infinity;const t=new Date(created).getTime();return isNaN(t)?Infinity:(now-t)/3600000;}
+function ageHours(created,now){if(!created)return Infinity;const t=new Date(utcify(created)).getTime();return isNaN(t)?Infinity:(now-t)/3600000;}
 function inWindow(created,now){return S.windowHours<=0?true:ageHours(created,now)<=S.windowHours;}
 function radFor(created,now,minTs,maxTs){if(S.windowHours>0)return 0.16+0.84*Math.min(1,ageHours(created,now)/S.windowHours);
   const c=created?new Date(created).getTime():minTs;const rank=(maxTs-minTs)>0?(c-minTs)/(maxTs-minTs):1;return 0.22+0.78*(1-rank);}
@@ -414,7 +415,7 @@ const GALAXIES=[
   {id:'small',   title:'Small & fast',sub:'lightweight / cheap',color:'#f59e0b',gx:.72,gy:.76,seed:4.6,spin:-0.038},
 ];
 const AGE_RINGS=[{d:7,l:'≤ 1 week'},{d:30,l:'1 month'},{d:90,l:'3 months'},{d:365,l:'1 year'},{d:1e9,l:'older'}];
-function ageDays(created){if(!created)return 1e9;const t=new Date(created).getTime();return isNaN(t)?1e9:(Date.now()-t)/86400000;}
+function ageDays(created){if(!created)return 1e9;const t=new Date(utcify(created)).getTime();return isNaN(t)?1e9:(Date.now()-t)/86400000;}
 function ageRing(e){const d=ageDays(e&&(e.created||e.release_date));let i=0;while(i<AGE_RINGS.length-1&&d>AGE_RINGS[i].d)i++;return i;}
 function galaxyOf(e){const idx=e.index_general||0,ow=e.is_open_weight,p=e.params||0;
   if(ow&&(p>=30e9||idx>=45))return 'open';
@@ -446,11 +447,10 @@ function tierOf(i){if(i.open)return 'open';const idx=i.index;
 function drawMultiRadar(t){
   const w=cv._w,h=cv._h;ctx.clearRect(0,0,w,h);S.blips=[];const now=Date.now();
   const win=winOf();
-  let all=S.models.map(nm).filter(i=>inWindow(i.created,now));
-  let note=win.l;
-  if(all.length<12){all=S.models.map(nm);note='all time · too few in '+win.l;}
+  const all=S.models.map(nm).filter(i=>inWindow(i.created,now));
+  const note=win.l;
   const groups={};TIERS.forEach(x=>groups[x.id]=[]);
-  all.forEach(i=>{if(S.notableOnly&&!(i.imp>=1||ageHours(i.created,now)<24))return;groups[tierOf(i)].push(i);});
+  all.forEach(i=>{if(S.notableOnly&&S.windowHours<=0&&!(i.imp>=1||ageHours(i.created,now)<24))return;groups[tierOf(i)].push(i);});
   const pad=12,gap=10,cols=2,rows=2;
   const cw=(w-pad*2-gap)/cols, ch=(h-pad*2-gap)/rows;
   TIERS.forEach((T,k)=>{
@@ -470,25 +470,26 @@ function miniRadar(t,x,y,cw,ch,items,T,note,now,k){
   for(let i=1;i<=AGE_RINGS.length;i++){ctx.beginPath();ctx.arc(cx,cy,R*i/AGE_RINGS.length,0,TAU);ctx.stroke();}
   ctx.textAlign='left';ctx.fillStyle=T.color;ctx.font='800 14px Inter';ctx.fillText(T.title,x+13,y+21);
   ctx.fillStyle='rgba(107,122,147,.95)';ctx.font='10px Inter';ctx.fillText(T.sub,x+13,y+36);
-  ctx.textAlign='right';ctx.fillStyle=hexA(T.color,.95);ctx.font='700 12px Inter';
-  ctx.fillText(items.length+' models',x+cw-13,y+21);ctx.textAlign='left';
+  const isNew=it=>ageHours(it.created,now)<24;
+  if(items.length>90)items=items.slice().sort((a,b)=>new Date(b.created||0)-new Date(a.created||0)).slice(0,90);
+  const newCount=items.filter(isNew).length;
+  ctx.textAlign='right';ctx.font='700 12px Inter';const cnt=items.length+' models';
+  ctx.fillStyle=hexA(T.color,.95);ctx.fillText(cnt,x+cw-13,y+21);
+  if(newCount){ctx.fillStyle='#f59e0b';ctx.fillText(newCount+' new ·',x+cw-13-ctx.measureText(cnt).width-6,y+21);}
+  ctx.textAlign='left';
   if(!items.length){ctx.fillStyle='rgba(107,122,147,.75)';ctx.font='12px Inter';ctx.textAlign='center';
-    ctx.fillText('none',cx,cy);ctx.textAlign='left';sweep(cx,cy,R,t,swA);return;}
+    ctx.fillText('none in '+note,cx,cy);ctx.textAlign='left';sweep(cx,cy,R,t,swA);return;}
   const rings=AGE_RINGS.map(()=>[]);
   items.forEach(it=>rings[ageRing(it)].push(it));
-  const top=new Set(items.slice().sort((a,b)=>((a.rank||999)-(b.rank||999))).slice(0,2).map(i=>i.id));
-  rings.forEach((arr,i)=>{
-    const rr=R*(i+1)/AGE_RINGS.length, off=i*0.7;
-    arr.forEach((it,k)=>{
-      const a=-Math.PI/2+off+TAU*k/Math.max(arr.length,1);
-      const px=cx+Math.cos(a)*rr, py=cy+Math.sin(a)*rr;
-      if(ageHours(it.created,now)<24){ctx.beginPath();ctx.arc(px,py,4+1.6*Math.sin(t/300),0,TAU);ctx.strokeStyle='rgba(245,158,11,'+(0.55+0.35*Math.sin(t/300))+')';ctx.lineWidth=1.3;ctx.stroke();}
-      const sz=dotR(it,2,7);
-      pushBlip(px,py,it,sz);
-      if(top.has(it.id)){const right=px>=cx;ctx.fillStyle='#fff';ctx.font='10px Inter';ctx.textAlign=right?'left':'right';
-        ctx.fillText(it.name.slice(0,22),px+(right?sz+4:-sz-4),py+3);ctx.textAlign='left';}
-    });
-  });
+  const pos=(i,k,len)=>{const rr=R*(i+1)/AGE_RINGS.length,a=-Math.PI/2+i*0.7+TAU*k/Math.max(len,1);return [cx+Math.cos(a)*rr,cy+Math.sin(a)*rr];};
+  const labelSet=new Set(items.slice().sort((a,b)=>((a.rank||999)-(b.rank||999))).slice(0,2).map(i=>i.id));
+  rings.forEach((arr,i)=>arr.forEach((it,k)=>{if(isNew(it))return;const [px,py]=pos(i,k,arr.length);pushBlip(px,py,it,dotR(it,2,7));}));
+  rings.forEach((arr,i)=>arr.forEach((it,k)=>{if(!isNew(it))return;const [px,py]=pos(i,k,arr.length);
+    ctx.beginPath();ctx.arc(px,py,4+1.6*Math.sin(t/300),0,TAU);ctx.strokeStyle='rgba(245,158,11,'+(0.6+0.35*Math.sin(t/300))+')';ctx.lineWidth=1.3;ctx.stroke();
+    pushBlip(px,py,it,dotR(it,2,7));labelSet.add(it.id);}));
+  rings.forEach((arr,i)=>arr.forEach((it,k)=>{if(!labelSet.has(it.id))return;const [px,py]=pos(i,k,arr.length);
+    const sz=dotR(it,2,7),right=px>=cx;ctx.fillStyle='#fff';ctx.font='10px Inter';ctx.textAlign=right?'left':'right';
+    ctx.fillText(it.name.slice(0,22),px+(right?sz+4:-sz-4),py+3);ctx.textAlign='left';}));
   sweep(cx,cy,R,t,swA);
 }
 function galMembers(){const m={};GALAXIES.forEach(g=>m[g.id]=[]);
