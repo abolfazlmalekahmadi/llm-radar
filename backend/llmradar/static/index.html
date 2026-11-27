@@ -263,7 +263,7 @@ td.num{font-family:var(--mono)}
 
 <script>
 const $=s=>document.querySelector(s), cv=$('#cv'), ctx=cv.getContext('2d'), TAU=Math.PI*2;
-const S={models:[],lb:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[],wn:null,view:'radar',radarMode:'tiers',windowHours:168,notableOnly:true,sound:false,blips:[],hits:{},feedFilter:'impt',galaxyFocus:null,galaxyBlobs:[],featured:null,featHist:[],lastMove:0,noticed:false,upcoming:[],nmEvents:[],tf:{lab:'all',type:'all',sort:'released',dir:-1,fresh:false}};
+const S={models:[],lb:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[],wn:null,view:'radar',radarMode:'tiers',windowHours:168,notableOnly:true,sound:false,blips:[],hits:{},feedFilter:'impt',galaxyFocus:null,galaxyBlobs:[],featured:null,featHist:[],lastMove:0,noticed:false,upcoming:[],scout:[],nmEvents:[],tf:{lab:'all',type:'all',sort:'released',dir:-1,fresh:false}};
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt=n=>n==null?'–':(n>=1000?n.toLocaleString('en-US'):n);
 const money=n=>n==null?'–':'$'+(n<0.01?n.toPrecision(2):+n.toFixed(4));
@@ -280,13 +280,13 @@ async function loadAll(){
     j('/api/v1/overview'),j('/api/v1/radar'),j('/api/v1/leaderboard?limit=300'),
     j('/api/v1/whats-new?hours=72'),j('/api/v1/events?limit=80&important=true'),
     j('/api/v1/events?limit=80'),j('/api/v1/ticker'),j('/api/v1/sources'),j('/api/v1/news?limit=40'),
-    j('/api/v1/upcoming?limit=10'),j('/api/v1/events?limit=30&type=NEW_MODEL')]);
+    j('/api/v1/scout?days=21&limit=24'),j('/api/v1/events?limit=30&type=NEW_MODEL')]);
   if(ov&&ov.stats){$('#k-models').textContent=fmt(ov.stats.active_models);$('#k-events').textContent=fmt(ov.stats.events);
     $('#k-lb').textContent=fmt(ov.stats.leaderboard_entries||0);$('#k-ow').textContent=fmt(ov.stats.open_weight_models||0);}
   if(rad)S.models=rad.items||[];
   if(lb)S.lb=lb.items||[];
   if(wn){S.wn=wn;renderWhatsNew();}
-  if(up){S.upcoming=up.items||[];renderUpcoming();}
+  if(up){S.scout=up.items||[];S.upcoming=S.scout.filter(x=>x.kind==='upcoming');renderUpcoming();}
   if(nm){S.nmEvents=nm.items||[];renderNewModels();}
   if(evI)S.eventsImpt=evI.items||[];
   if(evA)S.eventsAll=evA.items||[];
@@ -698,10 +698,10 @@ function openModel(id){if(!id)return;const m=S.models.find(x=>x.id===id);if(!m)r
 window.openModel=openModel;
 
 function renderNewModels(){const el=$('#nm-list');if(!el)return;
-  const evs=(S.nmEvents||[]).slice(0,24), com=(S.upcoming||[]).slice(0,5);
-  const sub=$('#nm-sub');if(sub)sub.textContent=evs.length?evs.length+' recent':'';
-  if(!evs.length&&!com.length){el.innerHTML='<div class="empty" style="padding:12px">No new models yet — watching…</div>';return;}
-  const cards=[];
+  const evs=(S.nmEvents||[]).slice(0,20), sc=(S.scout||[]).slice(0,24);
+  const sub=$('#nm-sub');if(sub)sub.textContent=(evs.length+sc.length)?(evs.length+sc.length)+' signals':'';
+  if(!evs.length&&!sc.length){el.innerHTML='<div class="empty" style="padding:12px">No new models yet — watching…</div>';return;}
+  const cards=[],seen=new Set();
   evs.forEach(e=>{const p=e.payload||{};
     const cls=p.dark_horse?'dark':(p.is_open_weight?'open':'');
     const badges=[];
@@ -710,23 +710,33 @@ function renderNewModels(){const el=$('#nm-list');if(!el)return;
     if(p.rank_overall)badges.push('<span class="pill rank">#'+p.rank_overall+'</span>');
     if(p.params)badges.push('<span class="pill">'+Math.round(p.params/1e9)+'B</span>');
     const nm=(p.name||e.title).replace(/^(New model \(leaderboard signal\)|Dark horse):\s*/,'');
+    seen.add(nm.toLowerCase().slice(0,18));
     const meta=[p.organization||p.provider||'', p.index_general!=null?('index '+p.index_general):'', p.context_length?fmt(p.context_length)+' ctx':''].filter(Boolean).join(' · ');
     const src=(e.sources&&e.sources[0])||null;
     const srcTxt=src&&src.url?`<a class="src" href="${esc(src.url)}" target="_blank" rel="noopener">via ${esc(SOURCE_LABEL[src.source_id]||src.source_id)} ↗</a>`:`via ${esc(SOURCE_LABEL[p.from]||'llm-stats')}`;
-    cards.push(`<div class="nm-card ${cls}"><div class="t">${esc(nm)} ${badges.join(' ')}</div>
+    cards.push({ts:new Date(utcify(e.created_at||0)).getTime()||0,html:`<div class="nm-card ${cls}"><div class="t">${esc(nm)} ${badges.join(' ')}</div>
       ${meta?`<div class="s">${esc(meta)}</div>`:''}
-      <div class="meta">${esc(e.type)} · ${ago(e.created_at)} · ${srcTxt}</div></div>`);});
-  com.forEach(u=>{const d=u.date||u.date_text||'date TBD';
-    const t=u.url?`<a href="${esc(u.url)}" target="_blank" rel="noopener" style="color:#fff">${esc(u.title.slice(0,68))}</a>`:esc(u.title.slice(0,68));
-    cards.push(`<div class="nm-card coming"><div class="t">⏳ ${t}</div><div class="meta">coming · <b style="color:var(--cyan)">${esc(d)}</b> · ${esc(SOURCE_LABEL[u.source_id]||u.source_id)}</div></div>`);});
-  el.innerHTML=cards.join('');
+      <div class="meta">${esc(e.type)} · ${ago(e.created_at)} · ${srcTxt}</div></div>`});});
+  sc.forEach(u=>{const key=((u.model||u.title)||'').toLowerCase().slice(0,18);
+    if(seen.has(key))return;seen.add(key);
+    const cls=u.kind==='upcoming'?'coming':(u.kind==='rumor'?'dark':'');
+    const kb=u.kind==='upcoming'?'<span class="pill" style="color:var(--cyan);border-color:rgba(34,211,238,.5)">coming</span>'
+      :(u.kind==='rumor'?'<span class="pill" style="color:var(--amber);border-color:rgba(245,158,11,.5)">rumor</span>'
+      :'<span class="pill" style="color:var(--green);border-color:rgba(52,211,153,.45)">spotted</span>');
+    const t=u.url?`<a href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.title.slice(0,80))}</a>`:esc(u.title.slice(0,80));
+    const when=u.date||u.date_text||ago(u.published_at);
+    cards.push({ts:new Date(utcify(u.published_at||0)).getTime()||0,html:`<div class="nm-card ${cls}"><div class="t">${u.model?esc(u.model)+' ':''}${kb}</div>
+      <div class="s">${t}</div>
+      <div class="meta">${esc(u.kind)} · ${esc(when)} · via ${esc(SOURCE_LABEL[u.source_id]||u.source_id)}</div></div>`});});
+  el.innerHTML=cards.sort((a,b)=>b.ts-a.ts).map(x=>x.html).join('');
 }
-function renderUpcoming(){const el=$('#upcoming');if(!el)return;const list=(S.upcoming||[]).slice(0,10);
+function renderUpcoming(){const el=$('#upcoming');if(!el)return;const list=(S.scout||[]).slice(0,12);
   if(!list.length){el.classList.add('hidden');return;}
-  const parts=list.map(u=>{const d=u.date?`<span class="dt">${esc(u.date)}</span>`:(u.date_text?`<span class="dt">${esc(u.date_text)}</span>`:'<span class="dt">date TBD</span>');
-    const t=u.url?`<a href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.title.slice(0,72))}</a>`:esc(u.title.slice(0,72));
-    return `<span class="ups">🗓 ${t} · ${d}<span style="color:var(--muted)"> · ${esc(SOURCE_LABEL[u.source_id]||u.source_id)}</span></span>`;});
-  el.innerHTML=`<span class="ups-lbl">⏳ COMING SOON</span>`+parts.join('');
+  const parts=list.map(u=>{const kb=u.kind==='upcoming'?'⏳':(u.kind==='rumor'?'👀':'🆕');
+    const d=u.date||u.date_text||ago(u.published_at);
+    const t=u.url?`<a href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.title.slice(0,66))}</a>`:esc(u.title.slice(0,66));
+    return `<span class="ups">${kb} ${t}${d?` · <span class="dt">${esc(d)}</span>`:''}<span style="color:var(--muted)"> · ${esc(SOURCE_LABEL[u.source_id]||u.source_id)}</span></span>`;});
+  el.innerHTML=`<span class="ups-lbl">🛰️ SCOUT</span>`+parts.join('');
   el.classList.remove('hidden');}
 function renderWhatsNew(){const wn=S.wn;if(!wn)return;const parts=[];
   (wn.models||[]).slice(0,12).forEach(m=>parts.push(`<span class="wn"><span class="d" style="background:${m.family_color}"></span>${esc(m.name)}${m.lb_rank?` <b style="color:#f5d750">#${m.lb_rank}</b>`:''} · ${ago(m.created)}${m.is_open_weight?' <b style="color:var(--violet)">open-weight</b>':''}</span>`));

@@ -429,13 +429,32 @@ def _extract_date(text: str) -> tuple[str | None, str | None]:
     return None, None
 
 
-@app.get("/api/v1/upcoming")
-def list_upcoming(
-    session: Session = Depends(get_db),
-    limit: int = Query(12, ge=1, le=50),
-    days: int = Query(60, ge=1, le=365),
-) -> dict[str, Any]:
-    """Announcements that look like a model is *coming* (with a date if we can find one)."""
+_SCOUT_EXCLUDE = {
+    "openrouter_models", "openrouter_endpoints", "openrouter_rankings", "hf_new_models", "hf_trending",
+    "models_dev", "litellm_prices", "together_models", "modelscope", "replicate_explore",
+    "gh_llamacpp", "gh_vllm", "gh_ollama", "gh_transformers",
+}
+_RELEASE_WORDS = (
+    "released", "release", "launch", "launched", "now available", "available now", "open-sourced",
+    "open sourced", "open weights", "open-weight", "weights released", "dropped", "shipped",
+    "is here", "goes live", "rolled out", "introduc", "unveil", "now live", "publicly available",
+)
+_RUMOR_WORDS = ("leak", "leaked", "rumor", "rumour", "reportedly", "allegedly", "spotted", "circulating", "teaser")
+_FAMILY_RE = re.compile(
+    r"\b(gpt[-\s]?\d[\w.]*|claude[\s-][a-z0-9.]{2,12}|gemini[\s-]\d[\w.]*|grok[\s-]?\d?[\w.]*|"
+    r"llama[\s-]?\d[\w.]*|qwen[\d.]*|deepseek[\w.\-]*|mistral[\s-]?[a-z]*[\d.]*|kimi[\s-]?k?[\d.]*|"
+    r"glm[\s-]?\d[\w.]*|phi[\s-]?\d[\w.]*|gemma[\s-]?\d[\w.]*|minimax[\w.\-]*|ernie[\s-][\w.]*|"
+    r"doubao[\w.\-]*|hunyuan[\w.\-]*|falcon[\d.\-]*|command[\s-]r[\w.]*|nova[\s-][a-z]+|granite[\s-]?[\d.]*|"
+    r"olmo[\d.\-]*|nemotron[\w.\-]*|reka[\w.\-]*|aya[\s-]?[\w.]*|ling[\s-]?\d[\w.]*|step[\s-]?\d[\w.]*)\b",
+    re.I,
+)
+_PARAM_RE = re.compile(r"(?<![\$\w.])(\d{1,4}(?:\.\d+)?)\s?[Bb](?![a-zA-Z])")
+_SCOUT_DENY = re.compile(r"\b(llm-[a-z]+|roundup|panel|dashboard|benchmark suite|weekly)\b", re.I)
+
+
+def _scout_scan(session: Session, days: int, limit: int) -> list[dict[str, Any]]:
+    """Read *every* source (news, official blogs, reddit/HN) and surface model signals,
+    independently of llm-stats — so we can get ahead of the leaderboard."""
     since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)
     stmt = (
         select(RawItem, Source)
@@ -443,34 +462,83 @@ def list_upcoming(
         .where(Source.category.in_(["news", "official", "community", "hubs"]))
         .where(func.coalesce(RawItem.published_at, RawItem.first_seen_at) >= since)
         .order_by(func.coalesce(RawItem.published_at, RawItem.first_seen_at).desc())
-        .limit(600)
+        .limit(1500)
     )
-    out: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for ri, _src in session.execute(stmt).all():
+    found: dict[str, dict[str, Any]] = {}
+    now = dt.datetime.now(dt.timezone.utc)
+    for ri, src in session.execute(stmt).all():
+        if ri.source_id in _SCOUT_EXCLUDE:
+            continue
         title = (ri.title or "").strip()
         if not title or title.lower().endswith("snapshot"):
             continue
-        if (ri.source_id or "").startswith(("arxiv", "gh_", "hf_", "openrouter")):
-            continue
         text = f"{title} {ri.summary or ''}"
         low = text.lower()
-        if not any(w in low for w in _UPCOMING_WORDS):
+        if _SCOUT_DENY.search(title):
             continue
-        if not any(w in low for w in _MODEL_WORDS):
+        fam_t = _FAMILY_RE.search(title)
+        param_t = _PARAM_RE.search(title)
+        fam = fam_t or _FAMILY_RE.search(text)
+        param = param_t or _PARAM_RE.search(text)
+        rel = any(w in low for w in _RELEASE_WORDS)
+        up = any(w in low for w in _UPCOMING_WORDS)
+        rum = any(w in low for w in _RUMOR_WORDS)
+        # the model must be the *subject*: named in the title (or a size like "80B")
+        if not (fam_t or param_t):
             continue
+        if not (rel or up or rum):
+            continue
+        kind = "upcoming" if (up and not rel) else ("rumor" if (rum and not rel) else "released")
         iso, when = _extract_date(text)
-        key = title[:80].lower()
-        if key in seen:
+        model = (fam_t or fam).group(0).strip() if (fam_t or fam) else None
+        params = None
+        if param:
+            try:
+                params = float(param.group(1)) * 1e9
+            except ValueError:
+                params = None
+        pub = ri.published_at or ri.first_seen_at
+        if pub and pub.tzinfo is None:
+            pub = pub.replace(tzinfo=dt.timezone.utc)
+        age_days = max(0.0, (now - pub).total_seconds() / 86400) if pub else 30.0
+        score = float(src.trust) + 4 + (2.5 if rel else 0) + (2.5 if up else 0) + (1 if rum else 0)
+        score += max(0.0, 14 - age_days) * 0.35
+        if iso:
+            score += 1.5
+        if param_t:
+            score += 1.5
+        key = (model or title[:48]).lower()
+        if key in found and found[key]["score"] >= score:
             continue
-        seen.add(key)
-        out.append({
-            "title": title, "url": ri.url, "source_id": ri.source_id,
-            "date": iso, "date_text": when, "published_at": _iso(ri.published_at),
-        })
-    # dated announcements first (soonest date), then the rest by recency
-    out.sort(key=lambda x: (x["date"] is None, x["date"] or x["published_at"] or ""))
-    return {"count": len(out[:limit]), "items": out[:limit]}
+        found[key] = {
+            "kind": kind, "title": title, "url": ri.url, "source_id": ri.source_id, "trust": src.trust,
+            "date": iso, "date_text": when, "model": model,
+            "params": params, "score": round(score, 2), "published_at": _iso(pub),
+        }
+    out = sorted(found.values(), key=lambda x: x["score"], reverse=True)
+    return out[:limit]
+
+
+@app.get("/api/v1/scout")
+def scout(
+    session: Session = Depends(get_db),
+    days: int = Query(21, ge=1, le=365),
+    limit: int = Query(30, ge=1, le=100),
+) -> dict[str, Any]:
+    """Early-warning feed across every source: released / upcoming / rumored models."""
+    items = _scout_scan(session, days, limit)
+    return {"count": len(items), "items": items}
+
+
+@app.get("/api/v1/upcoming")
+def list_upcoming(
+    session: Session = Depends(get_db),
+    limit: int = Query(12, ge=1, le=50),
+    days: int = Query(60, ge=1, le=365),
+) -> dict[str, Any]:
+    """Announcements that look like a model is *coming* (with a date if we can find one)."""
+    items = [x for x in _scout_scan(session, days, max(limit * 3, 30)) if x["kind"] == "upcoming"]
+    return {"count": len(items[:limit]), "items": items[:limit]}
 
 
 @app.get("/api/v1/models/{model_id:path}/history")
