@@ -261,7 +261,8 @@ def generate_board_new_model_events(session: Session, entries: Iterable[dict[str
             payload={
                 "model_key": e["model_key"], "name": e["name"], "organization": e.get("organization"),
                 "license": e.get("license"), "is_open_weight": e.get("is_open_weight"),
-                "index_general": e.get("index_general"), "unconfirmed": True, "from": "llm-stats",
+                "index_general": e.get("index_general"), "rank_overall": e.get("rank_overall"),
+                "params": e.get("params"), "unconfirmed": True, "from": "llm-stats",
             },
             is_confirmed=False, trust=8, source_id="llm_stats_leaderboard",
         )

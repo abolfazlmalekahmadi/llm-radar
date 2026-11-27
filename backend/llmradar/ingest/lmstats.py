@@ -183,6 +183,7 @@ class LmStatsIngestor:
                     "model_key": key, "name": e.get("name") or key, "organization": e.get("organization"),
                     "license": e.get("license"), "is_open_weight": ow,
                     "index_general": _f(e.get("index_general")),
+                    "rank_overall": new_rank, "params": _i(e.get("params")),
                 })
 
             self._assign(row, e, ow, new_rank, prev_rank)

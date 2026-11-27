@@ -55,6 +55,13 @@ main{flex:1;display:grid;grid-template-columns:1fr 360px;min-height:0}
 canvas{width:100%;height:100%;display:block;background:#08111c}
 .hidden{display:none!important}
 .legend{position:absolute;inset-block-end:10px;inset-inline-end:12px;display:flex;flex-wrap:wrap;gap:6px;max-width:62%;z-index:3;justify-content:flex-end}
+.notice{display:flex;align-items:center;gap:10px;padding:9px 16px;border-bottom:1px solid rgba(245,215,80,.35);
+  background:linear-gradient(90deg,rgba(245,215,80,.16),rgba(245,158,11,.06) 55%,transparent);font-size:13px;animation:slide .4s ease}
+.notice.hidden{display:none}
+.notice .ic{color:var(--gold);font-size:16px}
+.notice .nm{color:#fff;font-weight:800}
+.notice .x{margin-inline-start:auto;cursor:pointer;color:var(--muted);border:1px solid var(--border2);border-radius:8px;padding:2px 9px;background:transparent;font-size:12px}
+.notice .x:hover{color:#fff;border-color:var(--gold)}
 #feat{position:absolute;top:12px;inset-inline-start:50%;transform:translateX(-50%) translateY(-8px);z-index:4;display:flex;align-items:center;gap:9px;
   border:1px solid rgba(245,215,80,.55);background:rgba(8,13,24,.93);border-radius:12px;padding:9px 16px;max-width:70%;
   box-shadow:0 10px 34px rgba(0,0,0,.55),0 0 0 1px rgba(245,215,80,.08) inset;font-size:13px;opacity:0;pointer-events:none;
@@ -152,6 +159,8 @@ td.num{font-family:var(--mono)}
     <div class="clock" id="clock">--:--:--</div>
   </header>
 
+  <div id="notice" class="notice hidden"></div>
+
   <main>
     <section class="stage">
       <div class="tabs">
@@ -163,7 +172,8 @@ td.num{font-family:var(--mono)}
         <button class="tab" data-v="sources">Sources</button>
       </div>
       <div class="modes" id="modes">
-        <button class="mode active" data-m="fresh">Fresh</button>
+        <button class="mode active" data-m="tiers">Tiers</button>
+        <button class="mode" data-m="fresh">Fresh</button>
         <button class="mode" data-m="family">Labs</button>
         <button class="mode" data-m="open">Open-weight</button>
         <button class="mode" data-m="buzz">Popularity</button>
@@ -203,7 +213,7 @@ td.num{font-family:var(--mono)}
 
 <script>
 const $=s=>document.querySelector(s), cv=$('#cv'), ctx=cv.getContext('2d'), TAU=Math.PI*2;
-const S={models:[],lb:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[],wn:null,view:'radar',radarMode:'fresh',windowHours:168,notableOnly:true,sound:false,blips:[],hits:{},feedFilter:'impt',galaxyFocus:null,galaxyBlobs:[],featured:null,featHist:[],lastMove:0};
+const S={models:[],lb:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[],wn:null,view:'radar',radarMode:'tiers',windowHours:168,notableOnly:true,sound:false,blips:[],hits:{},feedFilter:'impt',galaxyFocus:null,galaxyBlobs:[],featured:null,featHist:[],lastMove:0,noticed:false};
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt=n=>n==null?'–':(n>=1000?n.toLocaleString('en-US'):n);
 const money=n=>n==null?'–':'$'+(n<0.01?n.toPrecision(2):+n.toFixed(4));
@@ -231,6 +241,34 @@ async function loadAll(){
   if(src){S.sources=src.items||[];renderSources();}
   if(nw){S.news=nw.items||[];renderNews();}
   renderLegend();
+  if(!S.noticed){S.noticed=true;initialNotice();}
+}
+/* ---------- top notice for high-ranking drops ---------- */
+let noticeTimer=null;
+function showNotice(html,ms){const el=$('#notice');if(!el)return;
+  el.innerHTML=`<span class="ic">🔔</span><span style="flex:1">${html}</span><button class="x" onclick="document.getElementById('notice').classList.add('hidden')">✕</button>`;
+  el.classList.remove('hidden');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>el.classList.add('hidden'),ms||30000);}
+function isNotable(m){const rank=m.lb_rank!=null?m.lb_rank:m.rank;const idx=m.lb_index!=null?m.lb_index:m.index;const ow=m.is_open_weight;
+  if(ow&&rank!=null&&rank<=20)return true;
+  if(rank!=null&&rank<=10)return true;
+  if(ow&&idx!=null&&idx>=50)return true;
+  if(idx!=null&&idx>=58)return true;
+  return false;}
+function noticeFor(m){const rank=m.lb_rank!=null?m.lb_rank:m.rank;const idx=m.lb_index!=null?m.lb_index:m.index;
+  const org=m.provider||m.organization;const bits=[];if(org)bits.push(esc(org));
+  if(rank)bits.push('llm-stats <b style="color:#f5d750">#'+rank+'</b>');if(idx!=null)bits.push('index '+idx);
+  bits.push(ago(m.created));
+  const tag=m.is_open_weight?' <span class="pill ow">open-weight</span>':'';
+  return `New ${m.is_open_weight?'open-weight ':''}model: <span class="nm">${esc(m.name)}</span>${tag} · ${bits.join(' · ')}`;}
+function initialNotice(){
+  const seen={},cands=[];
+  const add=m=>{const k=(m.name||'').toLowerCase();if(!k||seen[k])return;seen[k]=1;cands.push(m);};
+  ((S.wn&&S.wn.models)||[]).forEach(m=>add({name:m.name,organization:m.provider,lb_rank:m.lb_rank,lb_index:m.lb_index,is_open_weight:m.is_open_weight,created:m.created}));
+  (S.models||[]).forEach(m=>{if(m.lb_rank!=null||m.lb_index!=null)add({name:m.name,organization:m.provider,lb_rank:m.lb_rank,lb_index:m.lb_index,is_open_weight:m.is_open_weight,created:m.created});});
+  (S.lb||[]).forEach(e=>add({name:e.name,organization:e.organization,lb_rank:e.rank_overall,lb_index:e.index_general,is_open_weight:e.is_open_weight,created:e.release_date}));
+  const recent=cands.filter(m=>ageDays(m.created)<=45&&isNotable(m));
+  recent.sort((a,b)=>((b.is_open_weight?1:0)-(a.is_open_weight?1:0))||(((a.lb_rank!=null?a.lb_rank:a.lb_index)||999)-((b.lb_rank!=null?b.lb_rank:b.lb_index)||999)));
+  if(recent[0])showNotice(noticeFor(recent[0]),35000);
 }
 
 /* ---------- normalize ---------- */
@@ -242,13 +280,16 @@ const nl=e=>({id:null,name:e.name,sub:e.organization,context:e.context,price:e.i
   params:e.params,imp:e.rank_overall==null?0:(e.rank_overall<=3?3:e.rank_overall<=10?2:e.rank_overall<=30?1:0),src:'llm-stats'});
 function famMap(items){const m={};items.forEach(i=>{if(i.family)m[i.family]=i.family_color||'#94a3b8';});return m;}
 function renderLegend(){
-  const gal=S.view==='galaxy';
-  const items=(S.radarMode==='buzz'||gal)?S.lb:S.models;const colors=famMap(items);
-  let extra='';
-  if(gal) extra='<span class="chip"><i style="background:#34d399"></i>open-weight</span><span class="chip"><i style="background:#22d3ee"></i>proprietary</span>';
-  else if(S.radarMode==='fresh'||S.radarMode==='family') extra='<span class="chip"><i style="background:#f59e0b"></i>orange halo = &lt; 24h</span>';
-  else if(S.radarMode==='open') extra='<span class="chip"><i style="background:none;border:1.5px solid #a855f7;width:8px;height:8px"></i>hollow = open-weight</span>';
-  else if(S.radarMode==='buzz') extra='<span class="chip"><i style="background:#34d399"></i>open-weight</span><span class="chip"><i style="background:#22d3ee"></i>proprietary</span><span class="chip"><i style="background:#f5d750"></i>ring = top-10 rank</span>';
+  const gal=S.view==='galaxy', tiers=S.view==='radar'&&S.radarMode==='tiers';
+  let colors={},extra='';
+  if(tiers){extra=TIERS.map(T=>`<span class="chip"><i style="background:${T.color}"></i>${T.title}</span>`).join('')+'<span class="chip"><i style="background:#f59e0b"></i>halo = &lt; 24h</span>';}
+  else{
+    const items=(S.radarMode==='buzz'||gal)?S.lb:S.models;colors=famMap(items);
+    if(gal) extra='<span class="chip"><i style="background:#34d399"></i>open-weight</span><span class="chip"><i style="background:#22d3ee"></i>proprietary</span>';
+    else if(S.radarMode==='fresh'||S.radarMode==='family') extra='<span class="chip"><i style="background:#f59e0b"></i>orange halo = &lt; 24h</span>';
+    else if(S.radarMode==='open') extra='<span class="chip"><i style="background:none;border:1.5px solid #a855f7;width:8px;height:8px"></i>hollow = open-weight</span>';
+    else if(S.radarMode==='buzz') extra='<span class="chip"><i style="background:#34d399"></i>open-weight</span><span class="chip"><i style="background:#22d3ee"></i>proprietary</span><span class="chip"><i style="background:#f5d750"></i>ring = top-10 rank</span>';
+  }
   $('#legend').innerHTML=Object.entries(colors).map(([n,c])=>`<span class="chip"><i style="background:${c}"></i>${esc(n)}</span>`).join('')+extra;
 }
 
@@ -285,6 +326,7 @@ function drawRadar(t){
   const w=cv._w,h=cv._h,cx=w/2,cy=h/2,R=Math.min(w,h)/2-56;if(R<40)return;
   ctx.clearRect(0,0,w,h);baseRings(w,h,R,cx,cy);S.blips=[];const now=Date.now();
   const gb0=$('#gback');if(gb0)gb0.classList.add('hidden');
+  if(S.radarMode==='tiers'){drawMultiRadar(t);return;}
   if(S.radarMode==='buzz'){drawBuzz(t,cx,cy,R,now);return;}
   const all=S.models.map(nm);
   let items=all.filter(i=>inWindow(i.created,now)&&(S.radarMode!=='open'||i.open));
@@ -373,6 +415,7 @@ const GALAXIES=[
 ];
 const AGE_RINGS=[{d:7,l:'≤ 1 week'},{d:30,l:'1 month'},{d:90,l:'3 months'},{d:365,l:'1 year'},{d:1e9,l:'older'}];
 function ageDays(created){if(!created)return 1e9;const t=new Date(created).getTime();return isNaN(t)?1e9:(Date.now()-t)/86400000;}
+function ageRing(e){const d=ageDays(e&&(e.created||e.release_date));let i=0;while(i<AGE_RINGS.length-1&&d>AGE_RINGS[i].d)i++;return i;}
 function galaxyOf(e){const idx=e.index_general||0,ow=e.is_open_weight,p=e.params||0;
   if(ow&&(p>=30e9||idx>=45))return 'open';
   if(!ow&&idx>=50)return 'flagship';
@@ -389,6 +432,65 @@ function bigness(e){const p=e&&e.params?e.params/1e9:null;
 function dotR(e,min,max){return min+bigness(e)*(max-min);}
 function ctxBig(c){const lg=Math.log10(Math.max(c||1000,100));return Math.max(0,Math.min(1,(lg-3)/4));}
 function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+/* ---------- radar: tier panels ---------- */
+const TIERS=[
+  {id:'flagship',title:'Flagship',sub:'frontier closed · the ones to beat',color:'#22d3ee'},
+  {id:'open',    title:'Open-weight',sub:'big open models · watch these',  color:'#34d399'},
+  {id:'midtier', title:'Mid-tier',sub:'everyday workhorses',               color:'#a855f7'},
+  {id:'small',   title:'Small & fast',sub:'lightweight / cheap',           color:'#f59e0b'},
+];
+function tierOf(i){if(i.open)return 'open';const idx=i.index;
+  if(idx!=null){if(idx>=50)return 'flagship';if(idx>=38)return 'midtier';return 'small';}
+  if(i.rank!=null){if(i.rank<=10)return 'flagship';if(i.rank<=30)return 'midtier';return 'small';}
+  if((i.context||0)>=200000)return 'midtier';return 'small';}
+function drawMultiRadar(t){
+  const w=cv._w,h=cv._h;ctx.clearRect(0,0,w,h);S.blips=[];const now=Date.now();
+  const win=winOf();
+  let all=S.models.map(nm).filter(i=>inWindow(i.created,now));
+  let note=win.l;
+  if(all.length<12){all=S.models.map(nm);note='all time · too few in '+win.l;}
+  const groups={};TIERS.forEach(x=>groups[x.id]=[]);
+  all.forEach(i=>{if(S.notableOnly&&!(i.imp>=1||ageHours(i.created,now)<24))return;groups[tierOf(i)].push(i);});
+  const pad=12,gap=10,cols=2,rows=2;
+  const cw=(w-pad*2-gap)/cols, ch=(h-pad*2-gap)/rows;
+  TIERS.forEach((T,k)=>{
+    const gx=k%cols,gy=Math.floor(k/cols);
+    miniRadar(t,pad+gx*(cw+gap),pad+gy*(ch+gap),cw,ch,groups[T.id],T,note,now,k);
+  });
+  ctx.fillStyle='rgba(107,122,147,.9)';ctx.font='11px Inter';ctx.textAlign='right';
+  ctx.fillText(`each panel = a class of models · ${note} · size = model size · hovering shows details`,w-14,h-4);ctx.textAlign='left';
+}
+function miniRadar(t,x,y,cw,ch,items,T,note,now,k){
+  ctx.fillStyle='rgba(10,15,27,.5)';roundRect(x,y,cw,ch,12);ctx.fill();
+  ctx.strokeStyle=hexA(T.color,.22);ctx.lineWidth=1;ctx.stroke();
+  const head=48,cx=x+cw/2,cy=y+head+(ch-head)/2,R=Math.min(cw,(ch-head))/2-14;
+  if(R<26)return;
+  const swA=((reduce?0:t/1000*0.9)%TAU)-Math.PI/2+k*0.6;
+  ctx.strokeStyle=hexA(T.color,.13);ctx.lineWidth=1;
+  for(let i=1;i<=AGE_RINGS.length;i++){ctx.beginPath();ctx.arc(cx,cy,R*i/AGE_RINGS.length,0,TAU);ctx.stroke();}
+  ctx.textAlign='left';ctx.fillStyle=T.color;ctx.font='800 14px Inter';ctx.fillText(T.title,x+13,y+21);
+  ctx.fillStyle='rgba(107,122,147,.95)';ctx.font='10px Inter';ctx.fillText(T.sub,x+13,y+36);
+  ctx.textAlign='right';ctx.fillStyle=hexA(T.color,.95);ctx.font='700 12px Inter';
+  ctx.fillText(items.length+' models',x+cw-13,y+21);ctx.textAlign='left';
+  if(!items.length){ctx.fillStyle='rgba(107,122,147,.75)';ctx.font='12px Inter';ctx.textAlign='center';
+    ctx.fillText('none',cx,cy);ctx.textAlign='left';sweep(cx,cy,R,t,swA);return;}
+  const rings=AGE_RINGS.map(()=>[]);
+  items.forEach(it=>rings[ageRing(it)].push(it));
+  const top=new Set(items.slice().sort((a,b)=>((a.rank||999)-(b.rank||999))).slice(0,2).map(i=>i.id));
+  rings.forEach((arr,i)=>{
+    const rr=R*(i+1)/AGE_RINGS.length, off=i*0.7;
+    arr.forEach((it,k)=>{
+      const a=-Math.PI/2+off+TAU*k/Math.max(arr.length,1);
+      const px=cx+Math.cos(a)*rr, py=cy+Math.sin(a)*rr;
+      if(ageHours(it.created,now)<24){ctx.beginPath();ctx.arc(px,py,4+1.6*Math.sin(t/300),0,TAU);ctx.strokeStyle='rgba(245,158,11,'+(0.55+0.35*Math.sin(t/300))+')';ctx.lineWidth=1.3;ctx.stroke();}
+      const sz=dotR(it,2,7);
+      pushBlip(px,py,it,sz);
+      if(top.has(it.id)){const right=px>=cx;ctx.fillStyle='#fff';ctx.font='10px Inter';ctx.textAlign=right?'left':'right';
+        ctx.fillText(it.name.slice(0,22),px+(right?sz+4:-sz-4),py+3);ctx.textAlign='left';}
+    });
+  });
+  sweep(cx,cy,R,t,swA);
+}
 function galMembers(){const m={};GALAXIES.forEach(g=>m[g.id]=[]);
   S.lb.filter(e=>e.index_general!=null).forEach(e=>m[galaxyOf(e)].push(e));return m;}
 function drawGalaxy(t){
@@ -586,7 +688,15 @@ function connect(){const es=new EventSource('/api/v1/stream');
   const set=ok=>{['#live','#live2'].forEach(s=>{const el=$(s);el.classList.toggle('ok',ok);el.classList.toggle('bad',!ok);});$('#live-txt').textContent=ok?'live':'down';};
   es.onopen=()=>set(true);es.onerror=()=>set(false);es.addEventListener('hello',()=>set(true));
   es.addEventListener('event',ev=>{try{const e=JSON.parse(ev.data);S.eventsImpt.unshift(e);S.eventsAll.unshift(e);renderFeed();
-    if(e.severity==='CRITICAL'&&e.type==='NEW_MODEL')alarm(e);}catch(_){}});}
+    if(e.severity==='CRITICAL'&&e.type==='NEW_MODEL')alarm(e);
+    if(e.type==='NEW_MODEL'){const p=e.payload||{};
+      const m={name:p.name||e.title,organization:p.organization,provider:p.provider,
+        lb_rank:p.rank!=null?p.rank:p.rank_overall,lb_index:p.index_general,
+        is_open_weight:p.is_open_weight,created:new Date().toISOString()};
+      if(isNotable(m))showNotice(noticeFor(m),40000);}
+    if(e.type==='LEADERBOARD_SHIFT'&&e.severity==='CRITICAL'&&e.payload){const p=e.payload;
+      showNotice(`<span class="nm">${esc(p.name||e.title)}</span> took <b style="color:#f5d750">#1</b> on llm-stats · index ${p.index_general}`,40000);}
+  }catch(_){}});}
 let audio;
 function beep(){if(!S.sound)return;try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();
   [0,0.18,0.36].forEach(d=>{const o=audio.createOscillator(),g=audio.createGain();o.type='square';o.frequency.value=880;g.gain.value=0.06;o.connect(g);g.connect(audio.destination);o.start(audio.currentTime+d);o.stop(audio.currentTime+d+0.12);});}catch(_){}}
@@ -599,7 +709,8 @@ function alarm(e){$('#ov').classList.remove('hidden');$('#frame').classList.add(
 $('#ack').onclick=()=>{$('#ov').classList.add('hidden');$('#frame').classList.remove('alarm');};
 $('#sound').onclick=e=>{S.sound=!S.sound;e.target.textContent=S.sound?'🔊 Sound':'🔇 Sound';e.target.classList.toggle('on',S.sound);if(S.sound)beep();};
 
-const HINTS={fresh:'Only recent releases. Rings = time. Gold #N = llm-stats rank. The sweep flashes the models it crosses.',
+const HINTS={tiers:'Four radars, one per class of model: Flagship, Open-weight, Mid-tier, Small. Rings = time, size = model size.',
+  fresh:'Only recent releases. Rings = time. Gold #N = llm-stats rank. The sweep flashes the models it crosses.',
   family:'Sector = lab family · radius = time · gold ring = top-10 rank.',open:'Only open-weight models. Hollow dots. Ring = time.',
   buzz:'Radius = llm-stats score (closer to center = better). Green = open-weight.'};
 function applyHint(){if(S.view==='galaxy'){$('#hint').textContent=S.galaxyFocus?'Orbits by age: inner = newest, outer = oldest. Dot colour = lab, size = model size. Click empty space to go back.':'Four galaxies of models. Click a galaxy to open its orbits.';return;}$('#hint').textContent=HINTS[S.radarMode]||'';}
