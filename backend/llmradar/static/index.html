@@ -165,11 +165,19 @@ canvas{width:100%;height:100%;display:block;background:#08111c}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chips button{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:20px;padding:4px 11px;font:12px Inter;cursor:pointer}
 .chips button:hover{border-color:var(--cyan);color:var(--cyan)}
-.chat-watch{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--panel)}
-.chat-watch .w-lbl{font:800 12px Inter;color:var(--txt)}
-.chat-watch input{flex:1;min-width:170px;background:var(--bg);border:1px solid var(--border);color:var(--txt);border-radius:8px;padding:6px 9px;font:12px var(--mono)}
-.chat-watch select{background:var(--bg);border:1px solid var(--border);color:var(--txt);border-radius:8px;padding:6px 8px;font:12px var(--mono)}
-.chat-watch .wchk{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);cursor:pointer;white-space:nowrap}
+.chat-watch{display:flex;flex-direction:column;gap:9px;border:1px solid var(--border);border-radius:12px;padding:11px 12px;background:var(--panel)}
+.chat-watch .w-row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.chat-watch .w-lbl{font:800 12px Inter;color:var(--txt);white-space:nowrap}
+.chat-watch .w-model{flex:1;min-width:200px;background:var(--bg);border:1px solid var(--border);color:var(--txt);border-radius:9px;padding:8px 11px;font:13px Inter}
+.chat-watch .w-model:focus{outline:none;border-color:var(--cyan)}
+.chat-watch .w-field{display:inline-flex;align-items:center;gap:7px;font:11px Inter;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)}
+.chat-watch select{-webkit-appearance:none;appearance:none;background-color:var(--bg);border:1px solid var(--border);color:var(--txt);border-radius:9px;padding:7px 28px 7px 11px;font:12px Inter;cursor:pointer;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M1 1l4 4 4-4' fill='none' stroke='%236b7a93' stroke-width='1.5'/></svg>");background-repeat:no-repeat;background-position:right 9px center}
+.chat-watch select:hover{border-color:var(--border2)}
+.chat-watch select:focus{outline:none;border-color:var(--cyan)}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:9px;overflow:hidden}
+.seg button{background:transparent;border:0;color:var(--muted);padding:7px 12px;font:12px Inter;cursor:pointer}
+.seg button+button{border-inline-start:1px solid var(--border)}
+.seg button.on{background:rgba(34,211,238,.16);color:var(--cyan);font-weight:700}
 .watch-alerts{display:flex;flex-wrap:wrap;gap:6px}
 .watch-alerts:empty{display:none}
 .wa{border:1px solid var(--border);border-inline-start:3px solid var(--green);border-radius:9px;padding:6px 10px;background:var(--panel);font-size:12px;cursor:pointer}
@@ -319,30 +327,43 @@ td.num{font-family:var(--mono)}
             </div>
           </div>
           <div class="chat-watch" id="chat-watch">
-            <span class="w-lbl">🔔 Watch</span>
-            <input id="watch-model" placeholder="your current model (e.g. Qwen 3.5)">
-            <select id="watch-domain" title="judge by a skill">
-              <option value="">any skill</option>
-              <option value="code">coding</option>
-              <option value="math">math</option>
-              <option value="agents">agentic</option>
-              <option value="reasoning">reasoning</option>
-              <option value="tool_calling">tool use</option>
-              <option value="vision">vision</option>
-              <option value="long_context">long context</option>
-              <option value="search">search</option>
-            </select>
-            <select id="watch-days" title="released within">
-              <option value="7">last 7d</option>
-              <option value="14">last 14d</option>
-              <option value="30" selected>last 30d</option>
-              <option value="90">last 90d</option>
-              <option value="3650">any time</option>
-            </select>
-            <label class="wchk" title="only open-weight / open-source models"><input type="checkbox" id="watch-ow"> open-weight</label>
-            <button class="ff" id="watch-set" type="button">Watch</button>
-            <button class="ff hidden" id="watch-clear" type="button">Stop</button>
-            <span class="chat-tools" id="watch-status"></span>
+            <div class="w-row">
+              <span class="w-lbl">🔔 Watch</span>
+              <input id="watch-model" class="w-model" placeholder="your current model (e.g. Qwen 3.5)">
+              <button class="ff" id="watch-set" type="button">Watch</button>
+              <button class="ff hidden" id="watch-clear" type="button">Stop</button>
+            </div>
+            <div class="w-row">
+              <label class="w-field">Skill
+                <select id="watch-domain" title="judge by a skill">
+                  <option value="">any skill</option>
+                  <option value="code">coding</option>
+                  <option value="math">math</option>
+                  <option value="agents">agentic</option>
+                  <option value="reasoning">reasoning</option>
+                  <option value="tool_calling">tool use</option>
+                  <option value="vision">vision</option>
+                  <option value="long_context">long context</option>
+                  <option value="search">search</option>
+                </select>
+              </label>
+              <label class="w-field">Within
+                <select id="watch-days" title="released within">
+                  <option value="7">last 7 days</option>
+                  <option value="14">last 14 days</option>
+                  <option value="30" selected>last 30 days</option>
+                  <option value="90">last 90 days</option>
+                  <option value="3650">any time</option>
+                </select>
+              </label>
+              <div class="w-field">Scope
+                <span class="seg" id="watch-scope">
+                  <button type="button" data-ow="0" class="on">Any model</button>
+                  <button type="button" data-ow="1">Open-weight only</button>
+                </span>
+              </div>
+              <span class="chat-tools" id="watch-status" style="margin-inline-start:auto"></span>
+            </div>
           </div>
           <div class="watch-alerts" id="watch-alerts"></div>
           <div class="chips" id="chat-chips"></div>
@@ -1049,6 +1070,8 @@ function watchDaysGet(){try{return localStorage.getItem(CHAT_WATCH_DAYS_LS)||'30
 function watchDaysSet(d){try{localStorage.setItem(CHAT_WATCH_DAYS_LS,d)}catch(e){}}
 function watchOwGet(){try{return localStorage.getItem(CHAT_WATCH_OW_LS)==='1'}catch(e){return false}}
 function watchOwSet(b){try{b?localStorage.setItem(CHAT_WATCH_OW_LS,'1'):localStorage.removeItem(CHAT_WATCH_OW_LS)}catch(e){}}
+function scopeOw(){const b=document.querySelector('#watch-scope button.on');return !!b&&b.dataset.ow==='1';}
+function setScope(ow){document.querySelectorAll('#watch-scope button').forEach(b=>b.classList.toggle('on',(b.dataset.ow==='1')===!!ow));}
 function watchDomLabel(d){return ({code:'coding',math:'math',agents:'agentic',reasoning:'reasoning',tool_calling:'tool use',vision:'vision',long_context:'long context',search:'search'})[d]||d;}
 function chatTabBadge(on){const b=document.querySelector('.tab[data-v=chat]');if(b)b.innerHTML=on?'💬 Advisor <span style="color:var(--amber)">●</span>':'💬 Advisor';}
 async function renderWatch(){
@@ -1058,7 +1081,7 @@ async function renderWatch(){
   if(inp)inp.value=m;
   if(sel)sel.value=dom;
   const dsel=$('#watch-days');if(dsel)dsel.value=days;
-  const owl=$('#watch-ow');if(owl)owl.checked=ow;
+  setScope(ow);
   if(clr)clr.classList.toggle('hidden',!m);
   if(!m){box.innerHTML='';if(st)st.textContent='';chatTabBadge(false);return;}
   if(st)st.textContent='checking…';
@@ -1094,10 +1117,11 @@ function chatInit(){
     $('#chat-load').onclick=chatLoadModels;
     $('#chat-save').onclick=chatSaveCfg;
     $('#chat-reset').onclick=()=>{try{localStorage.removeItem(CHAT_LS)}catch(e){};['chat-base','chat-key','chat-model'].forEach(id=>$('#'+id).value='');chatLoadDefaults();if($('#chat-save-note'))$('#chat-save-note').textContent='reset to server default';};
-    const saveWatchOpts=()=>{watchDomSet($('#watch-domain').value);watchDaysSet($('#watch-days').value);watchOwSet($('#watch-ow').checked);};
+    const saveWatchOpts=()=>{watchDomSet($('#watch-domain').value);watchDaysSet($('#watch-days').value);watchOwSet(scopeOw());};
     $('#watch-set').onclick=()=>{const v=$('#watch-model').value.trim();if(v){watchSet(v);saveWatchOpts();renderWatch();}};
     $('#watch-clear').onclick=()=>{watchSet('');watchDomSet('');const wm=$('#watch-model');if(wm)wm.value='';renderWatch();};
-    ['#watch-domain','#watch-days','#watch-ow'].forEach(s=>$(s).addEventListener('change',()=>{if(watchGet()){saveWatchOpts();renderWatch();}}));
+    ['#watch-domain','#watch-days'].forEach(s=>$(s).addEventListener('change',()=>{if(watchGet()){saveWatchOpts();renderWatch();}}));
+    document.querySelectorAll('#watch-scope button').forEach(b=>b.onclick=()=>{setScope(b.dataset.ow==='1');watchOwSet(b.dataset.ow==='1');if(watchGet())renderWatch();});
     $('#watch-model').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const v=e.target.value.trim();if(v){watchSet(v);saveWatchOpts();renderWatch();}}});
     chatLoadDefaults();renderWatch();
   }
