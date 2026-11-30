@@ -210,30 +210,42 @@ def model_details(rows: list[dict[str, Any]], name: str) -> dict[str, Any]:
     }
 
 
-def _gain(target: dict[str, Any], r: dict[str, Any]) -> float:
-    """How much better r is than target: index delta, else rank improvement."""
-    ti, ri = target["index"], r["index"]
-    if ti is not None and ri is not None and ri > ti:
-        return round(ri - ti, 2)
-    tr, rr = target["rank"], r["rank"]
-    if tr and rr and rr < tr:
-        return float(tr - rr)
+def _metric(r: dict[str, Any], domain: str | None) -> float | None:
+    if domain:
+        v = (r.get("domains") or {}).get(domain)
+        return float(v) if isinstance(v, (int, float)) else None
+    return r["index"]
+
+
+def _gain(target: dict[str, Any], r: dict[str, Any], domain: str | None = None) -> float:
+    """How much better r is than target: domain/index delta, else rank improvement."""
+    tv, rv = _metric(target, domain), _metric(r, domain)
+    if tv is not None and rv is not None and rv > tv:
+        return round(rv - tv, 2)
+    if not domain:
+        tr, rr = target["rank"], r["rank"]
+        if tr and rr and rr < tr:
+            return float(tr - rr)
     return 0.0
 
 
 def better_than(
     rows: list[dict[str, Any]], name: str, since_days: int = 0,
-    min_gain: float = 1.0, limit: int = 12,
+    min_gain: float = 1.0, limit: int = 12, domain: str | None = None,
 ) -> dict[str, Any]:
-    """Models that outperform the given one (optionally only recent releases)."""
+    """Models that outperform the given one in a domain (or overall), newest first."""
     target = _resolve(rows, name)
     if target is None:
         return {"found": False, "closest": search_models(rows, name, 6)}
+    dom = (domain or "").strip().lower() or None
+    if dom and _metric(target, dom) is None:
+        return {"found": False, "error": f"{target['name']} has no '{dom}' index",
+                "available_domains": list((target.get("domains") or {}).keys())}
     cands: list[tuple[float, dict[str, Any]]] = []
     for r in rows:
         if r is target:
             continue
-        g = _gain(target, r)
+        g = _gain(target, r, dom)
         if g < float(min_gain):
             continue
         if since_days:
@@ -247,8 +259,11 @@ def better_than(
         row = _public(r)
         row["gain"] = g
         row["is_new"] = (_age_days(r["release_date"]) or 999) <= 7
+        if dom:
+            row["domain"] = dom
+            row["metric"] = _metric(r, dom)
         better.append(row)
-    return {"found": True, "target": _public(target), "better": better}
+    return {"found": True, "domain": dom, "target": _public(target), "better": better}
 
 
 def compare_models(rows: list[dict[str, Any]], a: str, b: str) -> dict[str, Any]:
@@ -348,15 +363,19 @@ TOOLS: list[dict[str, Any]] = [
     {"type": "function", "function": {
         "name": "better_than",
         "description": (
-            "Everything that outperforms a given model, best/newest first, with the index "
-            "gain over it. Set since_days (e.g. 14) to only see models released recently — "
-            "use it to answer 'has something better than my model come out lately?'."
+            "Everything that outperforms a given model, best/newest first, with the gain "
+            "over it. Set since_days (e.g. 14) to only see models released recently, and "
+            "set domain to judge by a specific skill instead of the overall index — one of "
+            "reasoning, math, code, agents, tool_calling, vision, long_context, search, "
+            "finance, legal, healthcare. Use it for 'has something better than my model come "
+            "out?' and 'anything better at coding/math/agentic?'."
         ),
         "parameters": {"type": "object", "properties": {
             "name": {"type": "string"},
             "since_days": {"type": "integer"},
-            "min_gain": {"type": "number", "description": "minimum llm-stats index gain"},
+            "min_gain": {"type": "number", "description": "minimum index (or domain) gain"},
             "limit": {"type": "integer"},
+            "domain": {"type": "string", "description": "reasoning|math|code|agents|tool_calling|vision|long_context|search|finance|legal|healthcare"},
         }, "required": ["name"]},
     }},
 ]
@@ -388,6 +407,7 @@ def _run_tool(rows: list[dict[str, Any]], name: str, args: dict[str, Any]) -> An
                 since_days=int(args.get("since_days") or 0),
                 min_gain=float(args.get("min_gain") or 1.0),
                 limit=int(lim) if lim else 12,
+                domain=(str(args.get("domain")).strip() if args.get("domain") else None),
             )
     except (TypeError, ValueError) as exc:  # bad args from the model
         return {"error": str(exc)}

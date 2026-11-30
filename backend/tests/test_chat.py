@@ -5,11 +5,11 @@ from llmradar.models import LeaderboardEntry, Model
 
 
 def _lb(session, key, name, org, index, rank, *, open_weight=False,
-        in_price=None, out_price=None, rel=None):
+        in_price=None, out_price=None, rel=None, indices=None):
     e = LeaderboardEntry(
         source_id="llm_stats_leaderboard", model_key=key, name=name, organization=org,
         index_general=index, rank_overall=rank, is_open_weight=open_weight,
-        input_price=in_price, output_price=out_price, release_date=rel,
+        input_price=in_price, output_price=out_price, release_date=rel, indices=indices,
     )
     session.add(e)
     session.flush()
@@ -110,3 +110,29 @@ def test_run_tool_compare_and_better(session):
     rows = chat._catalogue(session)
     assert chat._run_tool(rows, "compare_models", {"a": "Alpha", "b": "Beta"})["better_index"] == "Beta"
     assert chat._run_tool(rows, "better_than", {"name": "Alpha"})["better"][0]["name"] == "Beta"
+
+
+def test_compare_models_domains(session):
+    _lb(session, "a", "Alpha", "x", 50.0, 9, indices={"index_code": 30.0, "index_math": 50.0})
+    _lb(session, "b", "Beta", "y", 52.0, 7, indices={"index_code": 45.0, "index_math": 40.0})
+    rows = chat._catalogue(session)
+    c = chat.compare_models(rows, "Alpha", "Beta")
+    assert c["a"]["domains"] == {"code": 30.0, "math": 50.0}
+    bd = c["by_domain"]
+    assert bd["code"]["winner"] == "b" and bd["math"]["winner"] == "a"
+
+
+def test_better_than_by_domain(session):
+    _lb(session, "a", "Alpha", "x", 50.0, 9, indices={"index_code": 30.0, "index_math": 50.0})
+    _lb(session, "b", "Beta", "y", 52.0, 7, indices={"index_code": 45.0, "index_math": 40.0})
+    rows = chat._catalogue(session)
+    # overall and by-code: Beta wins; by math: nothing beats Alpha
+    assert [r["name"] for r in chat.better_than(rows, "Alpha")["better"]] == ["Beta"]
+    assert [r["name"] for r in chat.better_than(rows, "Alpha", domain="code")["better"]] == ["Beta"]
+    assert chat.better_than(rows, "Alpha", domain="math")["better"] == []
+    # a domain the target has no score for is reported, not guessed
+    miss = chat.better_than(rows, "Alpha", domain="vision")
+    assert miss["found"] is False and "available_domains" in miss
+    # dispatch through the tool layer
+    out = chat._run_tool(rows, "better_than", {"name": "Alpha", "domain": "code"})
+    assert out["better"][0]["metric"] == 45.0

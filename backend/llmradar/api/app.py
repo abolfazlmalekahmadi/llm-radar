@@ -620,11 +620,18 @@ def chat_watch(
     days: int = Query(14, ge=1, le=365),
     min_gain: float = Query(1.0, ge=0),
     limit: int = Query(8, ge=1, le=30),
+    domain: str | None = Query(None),
     session: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Deterministic 'anything better than my model lately?' — powers the Advisor's Watch."""
+    """Deterministic 'anything better than my model lately?' — powers the Advisor's Watch.
+
+    Pass domain (reasoning, math, code, agents, tool_calling, vision, long_context, search,
+    finance, legal, healthcare) to watch a single skill instead of the overall index.
+    """
     rows = advisor._catalogue(session)
-    return advisor.better_than(rows, name, since_days=days, min_gain=min_gain, limit=limit)
+    return advisor.better_than(
+        rows, name, since_days=days, min_gain=min_gain, limit=limit, domain=domain
+    )
 
 
 @app.get("/api/v1/models/{model_id:path}/history")

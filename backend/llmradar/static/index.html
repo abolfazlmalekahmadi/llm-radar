@@ -154,6 +154,7 @@ canvas{width:100%;height:100%;display:block;background:#08111c}
 .msg table{border-collapse:collapse;width:100%;font-size:12px}
 .msg th,.msg td{border-bottom:1px solid var(--border);border-inline-end:1px solid var(--border);padding:5px 9px;text-align:start;white-space:nowrap}
 .msg th{background:rgba(255,255,255,.05);color:#fff;font-weight:700}
+.msg td.win{color:var(--green);font-weight:800}
 .msg tr:last-child td{border-bottom:0}
 .msg td:last-child,.msg th:last-child{border-inline-end:0}
 .chat-in{display:flex;gap:8px;align-items:flex-end}
@@ -167,6 +168,7 @@ canvas{width:100%;height:100%;display:block;background:#08111c}
 .chat-watch{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--panel)}
 .chat-watch .w-lbl{font:800 12px Inter;color:var(--txt)}
 .chat-watch input{flex:1;min-width:170px;background:var(--bg);border:1px solid var(--border);color:var(--txt);border-radius:8px;padding:6px 9px;font:12px var(--mono)}
+.chat-watch select{background:var(--bg);border:1px solid var(--border);color:var(--txt);border-radius:8px;padding:6px 8px;font:12px var(--mono)}
 .watch-alerts{display:flex;flex-wrap:wrap;gap:6px}
 .watch-alerts:empty{display:none}
 .wa{border:1px solid var(--border);border-inline-start:3px solid var(--green);border-radius:9px;padding:6px 10px;background:var(--panel);font-size:12px;cursor:pointer}
@@ -318,6 +320,17 @@ td.num{font-family:var(--mono)}
           <div class="chat-watch" id="chat-watch">
             <span class="w-lbl">🔔 Watch</span>
             <input id="watch-model" placeholder="your current model (e.g. Qwen 3.5)">
+            <select id="watch-domain" title="judge by a skill">
+              <option value="">any skill</option>
+              <option value="code">coding</option>
+              <option value="math">math</option>
+              <option value="agents">agentic</option>
+              <option value="reasoning">reasoning</option>
+              <option value="tool_calling">tool use</option>
+              <option value="vision">vision</option>
+              <option value="long_context">long context</option>
+              <option value="search">search</option>
+            </select>
             <button class="ff" id="watch-set" type="button">Watch</button>
             <button class="ff hidden" id="watch-clear" type="button">Stop</button>
             <span class="chat-tools" id="watch-status"></span>
@@ -902,8 +915,15 @@ function mdLite(s){
       closeUl();
       const head=cells(ln);i+=2;const rows=[];
       while(i<raw.length&&isRow(raw[i])){rows.push(cells(raw[i]));i++;}
+      const num=v=>{const t=String(v).replace(/[$,\s+]/g,'');return /^-?\d+(\.\d+)?$/.test(t)?parseFloat(t):null;};
+      const metricHead=/^(price|cost|rank|param|size|context|release|open|model|lab|latency|throughput|license|index)\b/i;
+      const colorable=head.length===3&&!metricHead.test(head[1]||'')&&!metricHead.test(head[2]||'');
+      const lower=h=>/price|cost|rank|param|latency|size|release/i.test(h);
       out+='<div class="mdtable"><table><thead><tr>'+head.map(h=>'<th>'+inline(h)+'</th>').join('')+'</tr></thead><tbody>'
-        +rows.map(r=>'<tr>'+r.map(c=>'<td>'+inline(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+        +rows.map(r=>{let win=0;
+          if(colorable){const a=num(r[1]),b=num(r[2]);if(a!=null&&b!=null&&a!==b)win=(lower(r[0])?a<b:a>b)?1:2;}
+          return '<tr>'+r.map((c,ci)=>'<td class="'+(ci===win?'win':'')+'">'+inline(c)+'</td>').join('')+'</tr>';
+        }).join('')+'</tbody></table></div>';
       continue;
     }
     const h=ln.match(/^\s*#{1,4}\s+(.*)$/);
@@ -979,27 +999,34 @@ async function chatSend(){
   finally{st.busy=false;chatRender();}
 }
 const CHAT_WATCH_LS='llmradar.chat.watch';
+const CHAT_WATCH_DOM_LS='llmradar.chat.watch.domain';
 function watchGet(){try{return localStorage.getItem(CHAT_WATCH_LS)||''}catch(e){return ''}}
 function watchSet(m){try{m?localStorage.setItem(CHAT_WATCH_LS,m):localStorage.removeItem(CHAT_WATCH_LS)}catch(e){}}
+function watchDomGet(){try{return localStorage.getItem(CHAT_WATCH_DOM_LS)||''}catch(e){return ''}}
+function watchDomSet(d){try{d?localStorage.setItem(CHAT_WATCH_DOM_LS,d):localStorage.removeItem(CHAT_WATCH_DOM_LS)}catch(e){}}
+function watchDomLabel(d){return ({code:'coding',math:'math',agents:'agentic',reasoning:'reasoning',tool_calling:'tool use',vision:'vision',long_context:'long context',search:'search'})[d]||d;}
 function chatTabBadge(on){const b=document.querySelector('.tab[data-v=chat]');if(b)b.innerHTML=on?'💬 Advisor <span style="color:var(--amber)">●</span>':'💬 Advisor';}
 async function renderWatch(){
   const box=$('#watch-alerts');if(!box)return;
-  const inp=$('#watch-model'),st=$('#watch-status'),clr=$('#watch-clear');
-  const m=watchGet();
+  const inp=$('#watch-model'),st=$('#watch-status'),clr=$('#watch-clear'),sel=$('#watch-domain');
+  const m=watchGet(),dom=watchDomGet();
   if(inp)inp.value=m;
+  if(sel)sel.value=dom;
   if(clr)clr.classList.toggle('hidden',!m);
   if(!m){box.innerHTML='';if(st)st.textContent='';chatTabBadge(false);return;}
   if(st)st.textContent='checking…';
   try{
-    const r=await fetch('/api/v1/chat/watch?name='+encodeURIComponent(m)+'&days=14&limit=6');
+    const r=await fetch('/api/v1/chat/watch?name='+encodeURIComponent(m)+'&days=14&limit=6'+(dom?('&domain='+encodeURIComponent(dom)):''));
     const d=await r.json();
-    if(!r.ok||!d.found){box.innerHTML='';if(st)st.textContent=(d.detail||('not found in the catalogue: '+m));chatTabBadge(false);return;}
+    if(!r.ok||!d.found){box.innerHTML='';if(st)st.textContent=(d.detail||d.error||('not found in the catalogue: '+m));chatTabBadge(false);return;}
     const t=d.target||{};
-    if(st)st.textContent='watching '+(t.name||m)+(t.index!=null?(' · index '+t.index):'');
+    const tmetric=dom&&t.domains?(t.domains[dom]):t.index;
+    if(st)st.textContent='watching '+(t.name||m)+(dom?(' · '+watchDomLabel(dom)+' '+(tmetric!=null?tmetric:'—')):(t.index!=null?(' · index '+t.index):''));
     const list=d.better||[];
-    if(!list.length){box.innerHTML='<span class="chat-tools">nothing better in the last 14 days</span>';chatTabBadge(false);return;}
-    box.innerHTML=list.map(b=>`<div class="wa ${b.is_new?'new':''}" data-n="${esc(b.name)}"><b>▲ ${esc(b.name)}</b> · +${b.gain} idx${b.price_in!=null?(' · $'+b.price_in+' in'):''}<div class="m">${esc(b.org||'')}${b.release_date?(' · '+esc(b.release_date)):''}${b.open_weight?' · open-weight':''}</div></div>`).join('');
-    box.querySelectorAll('.wa').forEach(el=>el.onclick=()=>{$('#chat-input').value='Is '+el.dataset.n+' better than my '+m+'? Should I switch?';chatSend();$('#chat').scrollTop=0;});
+    if(!list.length){box.innerHTML='<span class="chat-tools">nothing better '+((dom?('at '+watchDomLabel(dom)+' '):'')+'in the last 14 days')+'</span>';chatTabBadge(false);return;}
+    box.innerHTML=list.map(b=>{const gain=b.domain?('+'+b.gain+' '+watchDomLabel(b.domain)+(b.metric!=null?(' ('+b.metric+')'):'')):('+'+b.gain+' idx');
+      return `<div class="wa ${b.is_new?'new':''}" data-n="${esc(b.name)}"><b>▲ ${esc(b.name)}</b> · ${gain}${b.price_in!=null?(' · $'+b.price_in+' in'):''}<div class="m">${esc(b.org||'')}${b.release_date?(' · '+esc(b.release_date)):''}${b.open_weight?' · open-weight':''}</div></div>`;}).join('');
+    box.querySelectorAll('.wa').forEach(el=>el.onclick=()=>{$('#chat-input').value='Is '+el.dataset.n+' better than my '+m+(dom?(' at '+watchDomLabel(dom)):'')+'? Should I switch?';chatSend();$('#chat').scrollTop=0;});
     chatTabBadge(list.some(b=>b.is_new));
   }catch(e){box.innerHTML='';if(st)st.textContent='watch failed: '+e.message;}
 }
@@ -1019,9 +1046,10 @@ function chatInit(){
     $('#chat-load').onclick=chatLoadModels;
     $('#chat-save').onclick=chatSaveCfg;
     $('#chat-reset').onclick=()=>{try{localStorage.removeItem(CHAT_LS)}catch(e){};['chat-base','chat-key','chat-model'].forEach(id=>$('#'+id).value='');chatLoadDefaults();if($('#chat-save-note'))$('#chat-save-note').textContent='reset to server default';};
-    $('#watch-set').onclick=()=>{const v=$('#watch-model').value.trim();if(v){watchSet(v);renderWatch();}};
-    $('#watch-clear').onclick=()=>{watchSet('');const wm=$('#watch-model');if(wm)wm.value='';renderWatch();};
-    $('#watch-model').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const v=e.target.value.trim();if(v){watchSet(v);renderWatch();}}});
+    $('#watch-set').onclick=()=>{const v=$('#watch-model').value.trim();if(v){watchSet(v);watchDomSet($('#watch-domain').value);renderWatch();}};
+    $('#watch-clear').onclick=()=>{watchSet('');watchDomSet('');const wm=$('#watch-model');if(wm)wm.value='';renderWatch();};
+    $('#watch-domain').addEventListener('change',()=>{if(watchGet()){watchDomSet($('#watch-domain').value);renderWatch();}});
+    $('#watch-model').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const v=e.target.value.trim();if(v){watchSet(v);watchDomSet($('#watch-domain').value);renderWatch();}}});
     chatLoadDefaults();renderWatch();
   }
   chatRender();
@@ -1170,8 +1198,9 @@ sizeCanvas();loadAll();connect();applyHint();requestAnimationFrame(loop);setInte
     $('#cwrap').classList.remove('hidden');$('#modes').classList.add('hidden');$('#winbar').classList.add('hidden');
     ['tracker','leaderboard','news','sources','chat'].forEach(p=>$('#'+p).classList.add('hidden'));
     sizeCanvas();renderLegend();applyHint();}})();
-(function(){const q=new URLSearchParams(location.search);const w=q.get('watch'),c=q.get('c');
+(function(){const q=new URLSearchParams(location.search);const w=q.get('watch'),c=q.get('c'),wd=q.get('wd');
   if(w)watchSet(w);
+  if(wd)watchDomSet(wd);
   if(w||c){const b=document.querySelector('.tab[data-v=chat]');if(b)b.click();
     if(c){const inp=$('#chat-input');if(inp){inp.value=c;chatSend();}}}})();
 </script>
