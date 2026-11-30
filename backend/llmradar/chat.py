@@ -232,6 +232,7 @@ def _gain(target: dict[str, Any], r: dict[str, Any], domain: str | None = None) 
 def better_than(
     rows: list[dict[str, Any]], name: str, since_days: int = 0,
     min_gain: float = 1.0, limit: int = 12, domain: str | None = None,
+    open_weight: bool | None = None,
 ) -> dict[str, Any]:
     """Models that outperform the given one in a domain (or overall), newest first."""
     target = _resolve(rows, name)
@@ -244,6 +245,8 @@ def better_than(
     cands: list[tuple[float, dict[str, Any]]] = []
     for r in rows:
         if r is target:
+            continue
+        if open_weight is not None and bool(r["open_weight"]) is not bool(open_weight):
             continue
         g = _gain(target, r, dom)
         if g < float(min_gain):
@@ -263,7 +266,8 @@ def better_than(
             row["domain"] = dom
             row["metric"] = _metric(r, dom)
         better.append(row)
-    return {"found": True, "domain": dom, "target": _public(target), "better": better}
+    return {"found": True, "domain": dom, "open_weight": open_weight,
+            "target": _public(target), "better": better}
 
 
 def compare_models(rows: list[dict[str, Any]], a: str, b: str) -> dict[str, Any]:
@@ -376,6 +380,7 @@ TOOLS: list[dict[str, Any]] = [
             "min_gain": {"type": "number", "description": "minimum index (or domain) gain"},
             "limit": {"type": "integer"},
             "domain": {"type": "string", "description": "reasoning|math|code|agents|tool_calling|vision|long_context|search|finance|legal|healthcare"},
+            "open_weight": {"type": "boolean", "description": "true = only open-weight/open-source models"},
         }, "required": ["name"]},
     }},
 ]
@@ -408,6 +413,7 @@ def _run_tool(rows: list[dict[str, Any]], name: str, args: dict[str, Any]) -> An
                 min_gain=float(args.get("min_gain") or 1.0),
                 limit=int(lim) if lim else 12,
                 domain=(str(args.get("domain")).strip() if args.get("domain") else None),
+                open_weight=args.get("open_weight"),
             )
     except (TypeError, ValueError) as exc:  # bad args from the model
         return {"error": str(exc)}
@@ -439,6 +445,10 @@ Rules:
 - "Better" = higher index (and/or better rank). Prefer a newer version of the SAME family when \
   its price is comparable (+/- ~50%). Otherwise recommend the strongest model within roughly 2x \
   the user's input price, unless the user asks for the absolute best or a specific budget.
+- Always consider OPEN-WEIGHT / open-source models too. If an open-weight model beats the user's \
+  model — or is close in quality and much cheaper/self-hostable — name it explicitly as the "open \
+  alternative". Do not list only the big closed frontier models (Gemini/GPT/Claude); the obvious \
+  frontier picks are not what the user is after.
 - Always give, per model: name, lab, llm-stats index and rank, input/output price per 1M tokens, \
   and release date; say if it is open-weight.
 - The tools also return per-domain indices: reasoning, math, code, agents, tool_calling, vision, \

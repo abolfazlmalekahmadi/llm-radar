@@ -136,3 +136,14 @@ def test_better_than_by_domain(session):
     # dispatch through the tool layer
     out = chat._run_tool(rows, "better_than", {"name": "Alpha", "domain": "code"})
     assert out["better"][0]["metric"] == 45.0
+
+
+def test_better_than_open_weight_filter(session):
+    _lb(session, "t", "Target 1", "x", 40.0, 50)
+    _lb(session, "c", "Closed 2", "y", 50.0, 10, open_weight=False)
+    _lb(session, "o", "Open 3", "z", 48.0, 15, open_weight=True)
+    rows = chat._catalogue(session)
+    assert [r["name"] for r in chat.better_than(rows, "Target 1", open_weight=True)["better"]] == ["Open 3"]
+    assert [r["name"] for r in chat.better_than(rows, "Target 1", open_weight=False)["better"]] == ["Closed 2"]
+    out = chat._run_tool(rows, "better_than", {"name": "Target 1", "open_weight": True})
+    assert out["better"][0]["open_weight"] is True
