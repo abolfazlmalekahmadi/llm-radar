@@ -121,6 +121,42 @@ canvas{width:100%;height:100%;display:block;background:#08111c}
 .pk{display:inline-flex;gap:8px;align-items:center;font-size:12px}.pk b{font-family:var(--mono)}
 .up{color:var(--green)}.down{color:var(--red)}
 .panel{flex:1;overflow:auto;padding:14px}
+#chat{display:none}
+#chat:not(.hidden){display:flex;flex-direction:column;padding:0;overflow:hidden}
+.chatwrap{display:flex;flex-direction:column;height:100%;min-height:0;padding:14px;gap:10px}
+.chat-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chat-bar .title{font:800 16px Inter;color:var(--txt)}
+.chat-bar .sp{flex:1}
+.chat-tools{font:10px var(--mono);color:var(--muted)}
+.chat-settings{border:1px solid var(--border);border-radius:12px;padding:12px;background:var(--panel);display:none}
+.chat-settings.open{display:block}
+.chat-settings .row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:9px}
+.chat-settings .row:last-child{margin-bottom:0}
+.chat-settings .rowmid{align-items:center}
+.chat-settings label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted);flex:1;min-width:190px}
+.chat-settings .inl{display:flex;gap:6px}
+.chat-settings input{background:var(--bg);border:1px solid var(--border);color:var(--txt);border-radius:8px;padding:7px 9px;font:12px var(--mono);flex:1}
+.chat-settings .inl input{flex:1}
+.chat-msgs{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:4px 2px;min-height:0}
+.msg{max-width:80%;border-radius:12px;padding:10px 13px;font-size:13px;line-height:1.55;border:1px solid var(--border);word-wrap:break-word}
+.msg.user{align-self:flex-end;background:linear-gradient(90deg,rgba(34,211,238,.14),var(--panel));border-color:rgba(34,211,238,.35)}
+.msg.bot{align-self:flex-start;background:var(--panel)}
+.msg.err{border-color:rgba(239,68,68,.5);background:linear-gradient(90deg,rgba(239,68,68,.12),var(--panel))}
+.msg .who{font:800 10px Inter;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+.msg ul{margin:5px 0 5px 18px}
+.msg li{margin:3px 0}
+.msg b{color:#fff}
+.msg code{background:rgba(255,255,255,.08);padding:1px 5px;border-radius:5px;font-family:var(--mono);font-size:12px}
+.msg .tools{font:10px var(--mono);color:var(--muted);margin-top:6px}
+.chat-in{display:flex;gap:8px;align-items:flex-end}
+.chat-in textarea{flex:1;min-height:46px;max-height:150px;resize:vertical;background:var(--panel);border:1px solid var(--border);color:var(--txt);border-radius:10px;padding:11px 12px;font:13px Inter}
+.chat-in textarea:focus{outline:none;border-color:var(--cyan)}
+.chat-in button{background:var(--cyan);color:#04121a;border:0;border-radius:10px;padding:12px 18px;font:800 13px Inter;cursor:pointer}
+.chat-in button:disabled{opacity:.5;cursor:default}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:20px;padding:4px 11px;font:12px Inter;cursor:pointer}
+.chips button:hover{border-color:var(--cyan);color:var(--cyan)}
+.typing{color:var(--muted);font-size:12px;align-self:flex-start;padding:6px 2px}
 .tbar{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;padding:12px 14px;margin-bottom:14px;
   border:1px solid var(--border);border-radius:14px;background:linear-gradient(180deg,rgba(12,20,36,.75),rgba(8,13,24,.5));
   position:sticky;top:0;z-index:3;box-shadow:0 8px 22px rgba(0,0,0,.3)}
@@ -211,6 +247,7 @@ td.num{font-family:var(--mono)}
     <section class="stage">
       <div class="tabs">
         <button class="tab active" data-v="radar">Radar</button>
+        <button class="tab" data-v="chat">💬 Advisor</button>
         <button class="tab" data-v="galaxy">Galaxy</button>
         <button class="tab" data-v="tracker">Models</button>
         <button class="tab" data-v="leaderboard">Leaderboard</button>
@@ -231,6 +268,43 @@ td.num{font-family:var(--mono)}
       <div class="panel hidden" id="leaderboard"></div>
       <div class="panel hidden" id="news"></div>
       <div class="panel hidden" id="sources"></div>
+      <div class="panel hidden" id="chat">
+        <div class="chatwrap">
+          <div class="chat-bar">
+            <span class="title">💬 Radar Advisor</span>
+            <span class="chat-tools" id="chat-status"></span>
+            <span class="sp"></span>
+            <button class="ff" id="chat-cfg-btn" type="button">⚙ Settings</button>
+            <button class="ff" id="chat-clear" type="button">Clear</button>
+          </div>
+          <div class="chat-settings" id="chat-settings">
+            <div class="row">
+              <label>Model base URL<input id="chat-base" placeholder="http://host:port/v1"></label>
+              <label>API key<input id="chat-key" type="password" placeholder="leave empty to use the server default"></label>
+            </div>
+            <div class="row">
+              <label>Model
+                <span class="inl">
+                  <input id="chat-model" list="chat-model-list" placeholder="provider/model">
+                  <button class="ff" id="chat-load" type="button">Load models</button>
+                </span>
+              </label>
+              <datalist id="chat-model-list"></datalist>
+            </div>
+            <div class="row rowmid">
+              <button class="ff" id="chat-save" type="button">Save</button>
+              <button class="ff" id="chat-reset" type="button">Reset to default</button>
+              <span class="chat-tools" id="chat-save-note"></span>
+            </div>
+          </div>
+          <div class="chips" id="chat-chips"></div>
+          <div class="chat-msgs" id="chat-msgs"></div>
+          <div class="chat-in">
+            <textarea id="chat-input" rows="1" placeholder="e.g. I use Qwen 3.5 — what should I switch to? / من Qwen 3.5 استفاده می‌کنم، چی بهتره؟"></textarea>
+            <button id="chat-send" type="button">Send</button>
+          </div>
+        </div>
+      </div>
     </section>
     <aside class="feed">
       <div class="nm-box">
@@ -773,6 +847,110 @@ function renderNews(){
   $('#news').innerHTML=`<div class="news">${S.news.map(n=>`<div class="nw"><div class="t">${n.url?`<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title||'')}</a>`:esc(n.title||'')}</div>
     ${n.summary?`<div class="s">${esc(n.summary)}</div>`:''}<div class="m">via ${esc(SOURCE_LABEL[n.source_id]||n.source_id)} · ${esc(n.category)} · ${ago(n.published_at||n.first_seen_at)}</div></div>`).join('')}</div>`;
 }
+
+/* ---------- Radar Advisor (agentic chat) ---------- */
+const CHAT_LS='llmradar.chat.cfg';
+const CHAT_CHIPS=[
+  'I use Qwen 3.5 — what should I switch to?',
+  'Something better than GPT-6.2 Astra at a similar price?',
+  'Best cheap open-weight model right now?',
+  'من الان Qwen 3.5 استفاده می‌کنم، چی بهتره؟',
+];
+function chatState(){if(!S.chat)S.chat={messages:[],busy:false,defaults:null,bound:false};return S.chat;}
+function chatCfgLocal(){try{return JSON.parse(localStorage.getItem(CHAT_LS))||{}}catch(e){return {}}}
+function chatCfgSet(o){try{localStorage.setItem(CHAT_LS,JSON.stringify(o))}catch(e){}}
+function mdLite(s){
+  const lines=esc(s||'').split('\n');let out='',inUl=false;
+  const inline=t=>t.replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
+  for(const ln of lines){
+    const m=ln.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)$/);
+    if(m){if(!inUl){out+='<ul>';inUl=true;}out+='<li>'+inline(m[1])+'</li>';continue;}
+    if(inUl){out+='</ul>';inUl=false;}
+    if(!ln.trim()){out+='<div style="height:7px"></div>';continue;}
+    out+='<div>'+inline(ln)+'</div>';
+  }
+  if(inUl)out+='</ul>';
+  return out;
+}
+function chatBubble(role,content,used){
+  const cls=role==='user'?'user':(role==='error'?'err':'bot');
+  const who=role==='user'?'You':(role==='error'?'Error':'Radar Advisor');
+  const body=role==='user'?esc(content).replace(/\n/g,'<br>'):mdLite(content);
+  const tools=(used&&used.length)?`<div class="tools">🔧 looked up: ${used.map(u=>esc(u.tool)).join(' · ')}</div>`:'';
+  return `<div class="msg ${cls}"><div class="who">${who}</div>${body}${tools}</div>`;
+}
+function chatRender(){
+  const el=$('#chat-msgs');if(!el)return;const st=chatState();
+  if(!st.messages.length){
+    el.innerHTML='<div class="msg bot"><div class="who">Radar Advisor</div>Name a model you use and I\'ll find the best next model for a reasonable price — reading our live catalogue and the llm-stats leaderboard.<div class="tools">try a suggestion below ↓ · <b>/api/v1/chat</b></div></div>';
+  }else{
+    el.innerHTML=st.messages.map(m=>chatBubble(m.role,m.content,m.used)).join('')+(st.busy?'<div class="typing">Radar Advisor is looking it up…</div>':'');
+  }
+  el.scrollTop=el.scrollHeight;
+}
+async function chatLoadDefaults(){
+  const st=chatState();
+  if(!st.defaults){try{st.defaults=await (await fetch('/api/v1/chat/config')).json();}catch(e){st.defaults={};}}
+  const d=st.defaults||{},cfg=chatCfgLocal();
+  const baseEl=$('#chat-base'),modelEl=$('#chat-model');
+  if(baseEl&&!baseEl.value)baseEl.placeholder=d.base_url||'http://host:port/v1';
+  if(modelEl&&!modelEl.value)modelEl.placeholder=d.model||'provider/model';
+  const note=$('#chat-save-note');if(note)note.textContent=d.has_key?('server default key '+d.key_hint):'no default key — set one above';
+  const status=$('#chat-status');if(status)status.textContent=(cfg.base_url||cfg.model)?'custom endpoint':('default · '+(d.model||''));
+}
+async function chatLoadModels(){
+  const note=$('#chat-save-note');if(note)note.textContent='loading…';
+  const body={config:{base_url:$('#chat-base').value.trim()||null,api_key:$('#chat-key').value.trim()||null}};
+  try{
+    const r=await fetch('/api/v1/chat/models',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.detail||('HTTP '+r.status));
+    $('#chat-model-list').innerHTML=(d.models||[]).map(m=>`<option value="${esc(m)}"></option>`).join('');
+    if(note)note.textContent=(d.models||[]).length+' models loaded';
+  }catch(e){if(note)note.textContent='load failed: '+e.message;}
+}
+function chatSaveCfg(){
+  const o={base_url:$('#chat-base').value.trim(),api_key:$('#chat-key').value.trim(),model:$('#chat-model').value.trim()};
+  chatCfgSet(o);
+  const status=$('#chat-status');if(status)status.textContent=(o.base_url||o.model)?'custom endpoint':'default endpoint';
+  const note=$('#chat-save-note');if(note)note.textContent='saved ✓';
+}
+async function chatSend(){
+  const st=chatState();if(st.busy)return;
+  const inp=$('#chat-input'),text=(inp.value||'').trim();if(!text)return;
+  st.messages.push({role:'user',content:text});inp.value='';inp.style.height='auto';
+  st.busy=true;chatRender();
+  const cfg=chatCfgLocal(),config={};
+  if(cfg.base_url)config.base_url=cfg.base_url;if(cfg.api_key)config.api_key=cfg.api_key;if(cfg.model)config.model=cfg.model;
+  const messages=st.messages.filter(m=>m.role==='user'||m.role==='assistant').map(m=>({role:m.role,content:m.content}));
+  try{
+    const r=await fetch('/api/v1/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages,config:Object.keys(config).length?config:undefined})});
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.detail||('HTTP '+r.status));
+    st.messages.push({role:'assistant',content:d.reply||'(empty reply)',used:d.used||[]});
+  }catch(e){st.messages.push({role:'error',content:'Could not answer: '+e.message});}
+  finally{st.busy=false;chatRender();}
+}
+function chatInit(){
+  const st=chatState();
+  if(!st.bound){
+    st.bound=true;
+    const cfg=chatCfgLocal();
+    $('#chat-base').value=cfg.base_url||'';$('#chat-key').value=cfg.api_key||'';$('#chat-model').value=cfg.model||'';
+    $('#chat-cfg-btn').onclick=()=>$('#chat-settings').classList.toggle('open');
+    $('#chat-clear').onclick=()=>{chatState().messages=[];chatRender();};
+    $('#chat-chips').innerHTML=CHAT_CHIPS.map((c,i)=>`<button type="button" data-i="${i}">${esc(c)}</button>`).join('');
+    document.querySelectorAll('#chat-chips button').forEach(b=>b.onclick=()=>{$('#chat-input').value=CHAT_CHIPS[+b.dataset.i];chatSend();});
+    $('#chat-send').onclick=chatSend;
+    $('#chat-input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();chatSend();}});
+    $('#chat-input').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(e.target.scrollHeight,150)+'px';});
+    $('#chat-load').onclick=chatLoadModels;
+    $('#chat-save').onclick=chatSaveCfg;
+    $('#chat-reset').onclick=()=>{try{localStorage.removeItem(CHAT_LS)}catch(e){};['chat-base','chat-key','chat-model'].forEach(id=>$('#'+id).value='');chatLoadDefaults();if($('#chat-save-note'))$('#chat-save-note').textContent='reset to server default';};
+    chatLoadDefaults();
+  }
+  chatRender();
+}
 function renderTracker(){
   const wq=($('#q').value||'').toLowerCase();
   const f=S.tf||(S.tf={lab:'all',type:'all',sort:'released',dir:-1,fresh:false});
@@ -865,15 +1043,15 @@ const HINTS={tiers:'Four radars, one per class of model: Flagship, Open-weight, 
   fresh:'Only recent releases. Rings = time. Gold #N = llm-stats rank. The sweep flashes the models it crosses.',
   family:'Sector = lab family · radius = time · gold ring = top-10 rank.',open:'Only open-weight models. Hollow dots. Ring = time.',
   buzz:'Radius = llm-stats score (closer to center = better). Green = open-weight.'};
-function applyHint(){if(S.view==='galaxy'){$('#hint').textContent=S.galaxyFocus?'Orbits by age: inner = newest, outer = oldest. Dot colour = lab, size = model size. Click empty space to go back.':'Four galaxies of models. Click a galaxy to open its orbits.';return;}$('#hint').textContent=HINTS[S.radarMode]||'';}
+function applyHint(){if(S.view==='chat'){$('#hint').textContent='Name a model you use — the advisor reads our catalogue and the llm-stats board and suggests the next, better model at a fair price.';return;}if(S.view==='galaxy'){$('#hint').textContent=S.galaxyFocus?'Orbits by age: inner = newest, outer = oldest. Dot colour = lab, size = model size. Click empty space to go back.':'Four galaxies of models. Click a galaxy to open its orbits.';return;}$('#hint').textContent=HINTS[S.radarMode]||'';}
 
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));t.classList.add('active');S.view=t.dataset.v;
   if(S.view==='galaxy')S.galaxyFocus=null;
   $('#cwrap').classList.toggle('hidden',!['radar','galaxy'].includes(S.view));
   $('#modes').classList.toggle('hidden',S.view!=='radar');$('#winbar').classList.toggle('hidden',S.view!=='radar');
-  ['tracker','leaderboard','news','sources'].forEach(p=>$('#'+p).classList.toggle('hidden',S.view!==p));
+  ['tracker','leaderboard','news','sources','chat'].forEach(p=>$('#'+p).classList.toggle('hidden',S.view!==p));
   if(S.view==='radar'||S.view==='galaxy')sizeCanvas();
-  if(S.view==='tracker')renderTracker();if(S.view==='leaderboard')renderLeaderboard();if(S.view==='news')renderNews();
+  if(S.view==='tracker')renderTracker();if(S.view==='leaderboard')renderLeaderboard();if(S.view==='news')renderNews();if(S.view==='chat')chatInit();
   renderLegend();applyHint();});
 $('#gback').onclick=()=>{S.galaxyFocus=null;applyHint();};
 document.querySelectorAll('.mode').forEach(m=>m.onclick=()=>{document.querySelectorAll('.mode').forEach(x=>x.classList.remove('active'));m.classList.add('active');S.radarMode=m.dataset.m;renderLegend();applyHint();});
@@ -915,7 +1093,7 @@ sizeCanvas();loadAll();connect();applyHint();requestAnimationFrame(loop);setInte
   if(gq&&GALAXIES.some(g=>g.id===gq)){S.view='galaxy';S.galaxyFocus=gq;
     document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.v==='galaxy'));
     $('#cwrap').classList.remove('hidden');$('#modes').classList.add('hidden');$('#winbar').classList.add('hidden');
-    ['tracker','leaderboard','news','sources'].forEach(p=>$('#'+p).classList.add('hidden'));
+    ['tracker','leaderboard','news','sources','chat'].forEach(p=>$('#'+p).classList.add('hidden'));
     sizeCanvas();renderLegend();applyHint();}})();
 </script>
 </body>

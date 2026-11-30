@@ -12,9 +12,11 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from .. import chat as advisor
 from ..config import get_settings
 from ..db import get_db, get_sessionmaker
 from ..families import family_of
@@ -554,6 +556,62 @@ def list_upcoming(
     """Announcements that look like a model is *coming* (with a date if we can find one)."""
     items = [x for x in _scout_scan(session, days, max(limit * 3, 30)) if x["kind"] == "upcoming"]
     return {"count": len(items[:limit]), "items": items[:limit]}
+
+
+# --- Radar Advisor (agentic chat) ----------------------------------------- #
+class ChatConfigIn(BaseModel):
+    base_url: str | None = None
+    api_key: str | None = None
+    model: str | None = None
+
+
+class ChatIn(BaseModel):
+    messages: list[dict[str, Any]]
+    config: ChatConfigIn | None = None
+
+
+class ChatModelsIn(BaseModel):
+    config: ChatConfigIn | None = None
+
+
+@app.get("/api/v1/chat/config")
+def chat_config() -> dict[str, Any]:
+    """Default endpoint/model for the advisor (the key itself is never returned)."""
+    s = get_settings()
+    key = s.chat_api_key or ""
+    hint = f"{key[:6]}…{key[-4:]}" if len(key) > 12 else ("set" if key else "")
+    return {"base_url": s.chat_base_url, "model": s.chat_model, "has_key": bool(key), "key_hint": hint}
+
+
+@app.post("/api/v1/chat/models")
+def chat_models(body: ChatModelsIn | None = None) -> dict[str, Any]:
+    """List the model ids the configured (or overridden) endpoint offers."""
+    cfg = body.config.model_dump() if (body and body.config) else None
+    try:
+        return {"models": advisor.list_endpoint_models(cfg)}
+    except advisor.ChatError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/v1/chat")
+def chat_route(body: ChatIn, session: Session = Depends(get_db)) -> dict[str, Any]:
+    """Ask the Radar Advisor which model to switch to."""
+    if not body.messages:
+        raise HTTPException(status_code=400, detail="messages is required")
+    cfg = body.config.model_dump() if body.config else None
+    signals = None
+    try:
+        sig = _scout_scan(session, 21, 12)
+        if sig:
+            signals = "; ".join(
+                f"{x.get('model') or x['title'][:36]} ({x['kind']})" for x in sig[:12]
+            )
+    except Exception:  # signals are a bonus; never block the answer
+        signals = None
+    try:
+        return advisor.run_chat(session, body.messages, cfg, signals=signals)
+    except advisor.ChatError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @app.get("/api/v1/models/{model_id:path}/history")

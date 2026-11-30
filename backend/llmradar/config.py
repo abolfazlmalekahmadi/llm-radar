@@ -45,6 +45,12 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = None
     anthropic_model: str = "claude-sonnet-4-5"
 
+    # Radar Advisor — agentic chat (any OpenAI-compatible endpoint)
+    chat_base_url: str = "http://5.34.192.61:8453/v1"
+    chat_api_key: str | None = None
+    chat_model: str = "dynamo deepseek v41/deepseek-v4.1-flash-prod1"
+    chat_timeout: float = 120.0
+
     # Telegram bot (stage 5)
     telegram_bot_token: str | None = None
 
