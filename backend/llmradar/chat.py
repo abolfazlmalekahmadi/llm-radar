@@ -48,15 +48,32 @@ def _num(v: Any) -> float | None:
     return round(float(v), 4) if isinstance(v, (int, float)) else None
 
 
+_DOMAIN_KEYS = (
+    "reasoning", "math", "code", "agents", "tool_calling", "vision",
+    "long_context", "search", "communication", "finance", "legal", "healthcare",
+)
+
+
+def _domains(indices: dict[str, Any] | None) -> dict[str, float]:
+    """llm-stats per-domain indices, e.g. {'code': 30.05, 'math': 37.57, ...}."""
+    idx = indices or {}
+    out: dict[str, float] = {}
+    for k in _DOMAIN_KEYS:
+        v = idx.get("index_" + k)
+        if isinstance(v, (int, float)):
+            out[k] = round(float(v), 2)
+    return out
+
+
 def _row(
     name: str, org: str | None, *, index, rank, open_weight, params, context,
-    release_date, price_in, price_out, source: str,
+    release_date, price_in, price_out, source: str, domains: dict[str, float] | None = None,
 ) -> dict[str, Any]:
     return {
         "name": name, "org": org, "index": index, "rank": rank,
         "open_weight": bool(open_weight), "params": params, "context": context,
         "release_date": release_date, "price_in": price_in, "price_out": price_out,
-        "source": source,
+        "source": source, "domains": domains or {},
     }
 
 
@@ -75,6 +92,7 @@ def _catalogue(session: Session) -> list[dict[str, Any]]:
             open_weight=e.is_open_weight, params=e.params, context=e.context,
             release_date=e.release_date, price_in=_num(e.input_price),
             price_out=_num(e.output_price), source="llm-stats",
+            domains=_domains(e.indices),
         ))
     for m in models:
         if match(m.canonical_name, idx):
@@ -91,10 +109,13 @@ def _catalogue(session: Session) -> list[dict[str, Any]]:
 
 
 def _public(r: dict[str, Any]) -> dict[str, Any]:
-    return {k: r.get(k) for k in (
+    out = {k: r.get(k) for k in (
         "name", "org", "index", "rank", "open_weight", "params", "context",
         "release_date", "price_in", "price_out", "source",
     )}
+    if r.get("domains"):
+        out["domains"] = r["domains"]
+    return out
 
 
 def _hay(r: dict[str, Any]) -> str:
@@ -244,6 +265,18 @@ def compare_models(rows: list[dict[str, Any]], a: str, b: str) -> dict[str, Any]
     winner = None
     if ia is not None and ib is not None and ia != ib:
         winner = ra["name"] if ia > ib else rb["name"]
+
+    da, db = ra.get("domains") or {}, rb.get("domains") or {}
+    domains: dict[str, Any] = {}
+    for k in _DOMAIN_KEYS:
+        va, vb = da.get(k), db.get(k)
+        if va is None and vb is None:
+            continue
+        w = None
+        if va is not None and vb is not None and va != vb:
+            w = "a" if va > vb else "b"
+        domains[k] = {"a": va, "b": vb, "winner": w}
+
     return {
         "found": True,
         "a": _public(ra), "b": _public(rb),
@@ -254,6 +287,7 @@ def compare_models(rows: list[dict[str, Any]], a: str, b: str) -> dict[str, Any]
             "context": d(ra["context"], rb["context"]),
         },
         "better_index": winner,
+        "by_domain": domains,
     }
 
 
@@ -301,8 +335,11 @@ TOOLS: list[dict[str, Any]] = [
         "name": "compare_models",
         "description": (
             "Head-to-head comparison of two models: both rows plus the difference "
-            "(index, rank, input/output price, context) and which has the higher index. "
-            "Use it whenever the user asks to compare two models or 'A vs B'."
+            "(index, rank, input/output price, context), which has the higher index, and "
+            "by_domain — per-domain indices (reasoning, math, code, agents, tool_calling, "
+            "vision, long_context, search, finance, legal, healthcare) with the winner in each. "
+            "Use it for any 'A vs B', or when the user asks which is better at coding, math, "
+            "agentic work, vision, etc."
         ),
         "parameters": {"type": "object", "properties": {
             "a": {"type": "string"}, "b": {"type": "string"},
@@ -384,6 +421,12 @@ Rules:
   the user's input price, unless the user asks for the absolute best or a specific budget.
 - Always give, per model: name, lab, llm-stats index and rank, input/output price per 1M tokens, \
   and release date; say if it is open-weight.
+- The tools also return per-domain indices: reasoning, math, code, agents, tool_calling, vision, \
+  long_context, search, finance, legal, healthcare. When comparing, include the domain indices the \
+  two models share and name the winner per domain; if the user names a domain (coding, math, \
+  agentic, vision...), lead with that index.
+- When you compare two models, render a compact Markdown table (GFM pipes) — the app draws it as a \
+  real table. Put the domain indices in that table or in a second table.
 - Prices are USD per 1,000,000 tokens.
 - If a model is not in the catalogue, say so and offer the closest matches.
 - Write in the SAME language the user used (Persian or English). Be short and sharp: a few \

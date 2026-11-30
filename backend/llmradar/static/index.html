@@ -148,6 +148,14 @@ canvas{width:100%;height:100%;display:block;background:#08111c}
 .msg b{color:#fff}
 .msg code{background:rgba(255,255,255,.08);padding:1px 5px;border-radius:5px;font-family:var(--mono);font-size:12px}
 .msg .tools{font:10px var(--mono);color:var(--muted);margin-top:6px}
+.msg.bot{max-width:94%}
+.msg .mdh{font-weight:800;color:#fff;margin:9px 0 4px}
+.msg .mdtable{overflow-x:auto;margin:8px 0;border:1px solid var(--border);border-radius:9px}
+.msg table{border-collapse:collapse;width:100%;font-size:12px}
+.msg th,.msg td{border-bottom:1px solid var(--border);border-inline-end:1px solid var(--border);padding:5px 9px;text-align:start;white-space:nowrap}
+.msg th{background:rgba(255,255,255,.05);color:#fff;font-weight:700}
+.msg tr:last-child td{border-bottom:0}
+.msg td:last-child,.msg th:last-child{border-inline-end:0}
 .chat-in{display:flex;gap:8px;align-items:flex-end}
 .chat-in textarea{flex:1;min-height:46px;max-height:150px;resize:vertical;background:var(--panel);border:1px solid var(--border);color:var(--txt);border-radius:10px;padding:11px 12px;font:13px Inter}
 .chat-in textarea:focus{outline:none;border-color:var(--cyan)}
@@ -871,8 +879,9 @@ function renderNews(){
 const CHAT_LS='llmradar.chat.cfg';
 const CHAT_CHIPS=[
   'I use Qwen 3.5 — what should I switch to?',
-  'Compare GLM-5.3-Flash vs DeepSeek-V4.1-Flash',
+  'Compare GLM-5.3-Flash vs DeepSeek-V4.1-Flash — coding & math too',
   'Anything better than my model that came out this week?',
+  'Best model for agentic work and tool use?',
   'Best model under $0.50 per 1M input',
   'من الان Qwen 3.5 استفاده می‌کنم، چی بهتره؟',
 ];
@@ -880,23 +889,41 @@ function chatState(){if(!S.chat)S.chat={messages:[],busy:false,defaults:null,bou
 function chatCfgLocal(){try{return JSON.parse(localStorage.getItem(CHAT_LS))||{}}catch(e){return {}}}
 function chatCfgSet(o){try{localStorage.setItem(CHAT_LS,JSON.stringify(o))}catch(e){}}
 function mdLite(s){
-  const lines=esc(s||'').split('\n');let out='',inUl=false;
-  const inline=t=>t.replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
-  for(const ln of lines){
+  const raw=String(s||'').split('\n');
+  const inline=t=>esc(t).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
+  const cells=r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());
+  const isRow=l=>/^\s*\|.*\|\s*$/.test(l);
+  const isSep=l=>/^\s*\|?[\s:|-]+\|?\s*$/.test(l)&&/[-:]/.test(l);
+  let out='',inUl=false,i=0;
+  const closeUl=()=>{if(inUl){out+='</ul>';inUl=false;}};
+  while(i<raw.length){
+    const ln=raw[i];
+    if(isRow(ln)&&i+1<raw.length&&isSep(raw[i+1])){
+      closeUl();
+      const head=cells(ln);i+=2;const rows=[];
+      while(i<raw.length&&isRow(raw[i])){rows.push(cells(raw[i]));i++;}
+      out+='<div class="mdtable"><table><thead><tr>'+head.map(h=>'<th>'+inline(h)+'</th>').join('')+'</tr></thead><tbody>'
+        +rows.map(r=>'<tr>'+r.map(c=>'<td>'+inline(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+      continue;
+    }
+    const h=ln.match(/^\s*#{1,4}\s+(.*)$/);
+    if(h){closeUl();out+='<div class="mdh">'+inline(h[1])+'</div>';i++;continue;}
     const m=ln.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)$/);
-    if(m){if(!inUl){out+='<ul>';inUl=true;}out+='<li>'+inline(m[1])+'</li>';continue;}
-    if(inUl){out+='</ul>';inUl=false;}
-    if(!ln.trim()){out+='<div style="height:7px"></div>';continue;}
-    out+='<div>'+inline(ln)+'</div>';
+    if(m){if(!inUl){out+='<ul>';inUl=true;}out+='<li>'+inline(m[1])+'</li>';i++;continue;}
+    closeUl();
+    if(!ln.trim()){out+='<div style="height:7px"></div>';i++;continue;}
+    out+='<div>'+inline(ln)+'</div>';i++;
   }
-  if(inUl)out+='</ul>';
+  closeUl();
   return out;
 }
+const TOOL_LABEL={search_models:'search',model_details:'details',compare_models:'compare',better_than:'better-than',top_models:'ranking'};
 function chatBubble(role,content,used){
   const cls=role==='user'?'user':(role==='error'?'err':'bot');
   const who=role==='user'?'You':(role==='error'?'Error':'Radar Advisor');
   const body=role==='user'?esc(content).replace(/\n/g,'<br>'):mdLite(content);
-  const tools=(used&&used.length)?`<div class="tools">🔧 looked up: ${used.map(u=>esc(u.tool)).join(' · ')}</div>`:'';
+  const names=used&&used.length?[...new Set(used.map(u=>TOOL_LABEL[u.tool]||u.tool))]:[];
+  const tools=names.length?`<div class="tools">🔧 ${names.join(' · ')}</div>`:'';
   return `<div class="msg ${cls}"><div class="who">${who}</div>${body}${tools}</div>`;
 }
 function chatRender(){
