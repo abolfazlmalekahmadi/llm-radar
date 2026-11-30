@@ -383,6 +383,7 @@ const $=s=>document.querySelector(s), cv=$('#cv'), ctx=cv.getContext('2d'), TAU=
 const S={models:[],lb:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[],wn:null,view:'radar',radarMode:'tiers',windowHours:168,notableOnly:true,sound:false,blips:[],hits:{},feedFilter:'impt',galaxyFocus:null,galaxyBlobs:[],featured:null,featHist:[],lastMove:0,noticed:false,upcoming:[],scout:[],nmEvents:[],tf:{lab:'all',type:'all',sort:'released',dir:-1,fresh:false}};
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt=n=>n==null?'–':(n>=1000?n.toLocaleString('en-US'):n);
+const fmtParams=p=>{if(!p)return '';const b=p/1e9;return b>=1000?((b/1000).toFixed(b%1000?1:0)+'T'):(Math.round(b)+'B');};
 const money=n=>n==null?'–':'$'+(n<0.01?n.toPrecision(2):+n.toFixed(4));
 const ago=iso=>{if(!iso)return'';const d=(Date.now()-new Date(utcify(iso)).getTime())/1000;
   if(isNaN(d))return'';if(d<60)return'just now';if(d<3600)return Math.floor(d/60)+'m ago';if(d<86400)return Math.floor(d/3600)+'h ago';return Math.floor(d/86400)+'d ago';};
@@ -446,7 +447,9 @@ function initialNotice(){
 /* ---------- normalize ---------- */
 const nm=m=>({id:m.id,name:m.name,sub:m.provider,context:m.context_length,price:m.prompt,priceOut:m.completion,
   created:m.created,released:m.created,announced:m.announced,family:m.family,color:m.family_color,open:m.is_open_weight,free:m.is_free,idx:null,
-  rank:m.lb_rank==null?null:m.lb_rank,index:m.lb_index==null?null:m.lb_index,params:m.lb_params,imp:m.importance||0,src:'OpenRouter'});
+  rank:m.lb_rank==null?null:m.lb_rank,index:m.lb_index==null?null:m.lb_index,params:m.lb_params,imp:m.importance||0,src:'OpenRouter',
+  alias:m.alias_of,arch:m.arch,tokenizer:m.tokenizer,instruct:m.instruct_type,cutoff:m.knowledge_cutoff,maxOut:m.max_out,
+  hf:m.hugging_face_id,org:m.lb_org,license:m.lb_license,domains:m.lb_domains,modality:m.modality});
 const nl=e=>({id:null,name:e.name,sub:e.organization,context:e.context,price:e.input_price,priceOut:e.output_price,
   created:e.release_date,family:e.family,color:e.family_color,open:e.is_open_weight,free:false,idx:e.index_general,rank:e.rank_overall,
   params:e.params,imp:e.rank_overall==null?0:(e.rank_overall<=3?3:e.rank_overall<=10?2:e.rank_overall<=30?1:0),src:'llm-stats'});
@@ -778,7 +781,9 @@ cv.addEventListener('mousemove',e=>{S.lastMove=Date.now();const r=cv.getBounding
   hover=best;const tip=$('#tip');
   if(best){const m=best.item;tip.classList.remove('hidden');tip.style.left=Math.min(mx+14,r.width-290)+'px';tip.style.top=(my+14)+'px';
     tip.innerHTML=`<div style="font-weight:700">${esc(m.name)}</div><div style="color:var(--muted)">${esc(m.sub||'')} · via ${esc(m.src||'')}</div>
-      <div>context: <b>${fmt(m.context)}</b>${m.params?` · size <b>${Math.round(m.params/1e9)}B</b> params`:''}</div>
+      ${m.alias?`<div style="color:var(--cyan)">↳ alias of ${esc(m.alias)}</div>`:''}
+      <div>context: <b>${fmt(m.context)}</b>${m.params?` · <b>${fmtParams(m.params)}</b> params`:''}</div>
+      ${m.modality?`<div style="color:var(--muted)">${esc(m.modality)}</div>`:''}
       ${m.announced?`<div style="color:var(--muted)">added ${ago(m.announced)}${m.released&&m.released!==m.created?` · released ${(m.released||'').slice(0,10)}`:''}</div>`:''}
       <div>input: <b>${money(m.price)}</b> · output: <b>${money(m.priceOut)}</b> /1M</div>
       ${m.rank?`<div>llm-stats rank: <b style="color:#f5d750">#${m.rank}</b>${m.index!=null?` · index ${m.index}`:''}</div>`:''}
@@ -802,20 +807,45 @@ function openModel(id){if(!id)return;const m=S.models.find(x=>x.id===id);if(!m)r
     <div style="color:var(--muted);font-family:var(--mono)">${esc(m.provider)}</div><h2>${esc(m.name)}</h2>
     <div>${m.is_free?'<span class="pill free">FREE</span>':''}${m.is_open_weight?'<span class="pill ow">OPEN-WEIGHT</span>':''}
       ${m.lb_rank?`<span class="pill rank">llm-stats #${m.lb_rank}</span>`:''}</div>
-    <div class="grid2"><div class="box"><span>context</span><b>${fmt(m.context_length)}</b></div>
-      <div class="box"><span>released</span><b>${(m.created||'').slice(0,10)}</b></div>
+    <div class="grid2"><div class="box"><span>parameters</span><b>${m.lb_params?fmtParams(m.lb_params):'–'}</b></div>
+      <div class="box"><span>modality</span><b style="font-size:11px">${esc(m.modality||'–')}</b></div>
+      <div class="box"><span>context</span><b>${fmt(m.context_length)}</b></div>
+      <div class="box"><span>released</span><b>${(m.created||'').slice(0,10)||'–'}</b></div>
       <div class="box"><span>input / 1M</span><b>${money((m.pricing_per_million||{}).prompt)}</b></div>
       <div class="box"><span>output / 1M</span><b>${money((m.pricing_per_million||{}).completion)}</b></div></div>
     <div style="color:var(--muted);font-size:12px">Source: <a href="https://openrouter.ai/api/v1/models" target="_blank" rel="noopener">OpenRouter</a>${m.lb_index!=null?` · ranked by <a href="https://llm-stats.com/leaderboards/llm-leaderboard" target="_blank" rel="noopener">llm-stats</a>`:''}</div>
     <div id="d-hist" style="color:var(--muted);margin-top:10px">loading…</div>`;
   $('.stage').appendChild(el);
   j('/api/v1/models/'+encodeURI(m.id)).then(full=>{if(!full)return;
+    const lb=full.leaderboard||{}, arch=full.architecture||{}, at=full.alias_target||{};
     const eps=(full.endpoints||[]).map(e=>`<tr><td>${esc(e.provider_name)}</td><td class="num">${money((e.pricing_per_million||{}).prompt)}</td>
       <td class="num">${money((e.pricing_per_million||{}).completion)}</td><td>${esc(e.quantization||'–')}</td>
       <td class="num">${e.uptime_last_30m==null?'–':(+e.uptime_last_30m).toFixed(1)+'%'}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">no endpoints recorded</td></tr>';
-    $('#d-hist').innerHTML=`<div class="box"><span>description</span>${esc((full.description||'').slice(0,420))}</div>
+    const row=(k,v)=>v?`<div><span style="color:var(--muted)">${k}</span> <b>${esc(String(v))}</b></div>`:'';
+    const dom=(lb.indices?Object.entries(lb.indices):[]).filter(([k,v])=>k!=='general'&&v!=null)
+      .map(([k,v])=>`<span class="chip">${esc(k)} ${v}</span>`).join('');
+    const desc=(full.description||'').trim();
+    const generic=/always redirects|latest model in the|redirects to the latest/i.test(desc)||desc.length<24;
+    const hist=`
+      <div class="box"><span>specs</span>
+        ${at.name?`<div><span style="color:var(--muted)">alias target</span> <b>${esc(at.name)}</b> <span style="color:var(--muted)">(this entry always points here)</span></div>`:''}
+        ${row('parameters', lb.params?fmtParams(lb.params):null)}
+        ${row('modality', arch.modality||m.modality)}
+        ${row('tokenizer', full.tokenizer||arch.tokenizer)}
+        ${row('instruct type', full.instruct_type||arch.instruct_type)}
+        ${row('knowledge cutoff', full.knowledge_cutoff)}
+        ${row('max output', full.max_completion_tokens?fmt(full.max_completion_tokens)+' tokens':null)}
+        ${row('organization', lb.organization)}
+        ${row('license', lb.license)}
+        ${lb.index_general!=null?`<div><span style="color:var(--muted)">llm-stats</span> <b>#${lb.rank_overall||'–'}</b> · index <b>${lb.index_general}</b></div>`:''}
+        ${full.hugging_face_id?`<div><span style="color:var(--muted)">weights</span> <a href="https://huggingface.co/${esc(full.hugging_face_id)}" target="_blank" rel="noopener">${esc(full.hugging_face_id)} ↗</a></div>`:''}
+      </div>
+      ${dom?`<div class="box" style="margin-top:10px"><span>domain scores (llm-stats)</span><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${dom}</div></div>`:''}
+      ${(desc&&!generic)?`<div class="box" style="margin-top:10px"><span>description</span>${esc(desc.slice(0,600))}</div>`
+        :generic?`<div class="box" style="margin-top:10px"><span>description</span><span style="color:var(--muted)">OpenRouter gives no full spec for this entry${at.name?` — see its alias target «${esc(at.name)}» above`:''}.</span></div>`:''}
       <h3 style="margin:16px 0 6px">Providers</h3><table><thead><tr><th>provider</th><th>input</th><th>output</th><th>quant</th><th>uptime</th></tr></thead><tbody>${eps}</tbody></table>
-      ${full.free_tier_note?`<div class="box" style="margin-top:12px;border-color:rgba(245,158,11,.4)"><span>${esc(full.free_tier_note.label_en)}</span><b>${full.free_tier_note.requests_per_minute} req/min · ${full.free_tier_note.requests_per_day_under_10_credits}–${full.free_tier_note.requests_per_day_at_least_10_credits} req/day</b></div>`:''}`;});}
+      ${full.free_tier_note?`<div class="box" style="margin-top:12px;border-color:rgba(245,158,11,.4)"><span>${esc(full.free_tier_note.label_en)}</span><b>${full.free_tier_note.requests_per_minute} req/min · ${full.free_tier_note.requests_per_day_under_10_credits}–${full.free_tier_note.requests_per_day_at_least_10_credits} req/day</b></div>`:''}`;
+    $('#d-hist').innerHTML=hist;});}
 window.openModel=openModel;
 
 function renderNewModels(){const el=$('#nm-list');if(!el)return;
@@ -1198,11 +1228,13 @@ sizeCanvas();loadAll();connect();applyHint();requestAnimationFrame(loop);setInte
     $('#cwrap').classList.remove('hidden');$('#modes').classList.add('hidden');$('#winbar').classList.add('hidden');
     ['tracker','leaderboard','news','sources','chat'].forEach(p=>$('#'+p).classList.add('hidden'));
     sizeCanvas();renderLegend();applyHint();}})();
-(function(){const q=new URLSearchParams(location.search);const w=q.get('watch'),c=q.get('c'),wd=q.get('wd');
+(function(){const q=new URLSearchParams(location.search);const w=q.get('watch'),c=q.get('c'),wd=q.get('wd'),mo=q.get('m');
   if(w)watchSet(w);
   if(wd)watchDomSet(wd);
   if(w||c){const b=document.querySelector('.tab[data-v=chat]');if(b)b.click();
-    if(c){const inp=$('#chat-input');if(inp){inp.value=c;chatSend();}}}})();
+    if(c){const inp=$('#chat-input');if(inp){inp.value=c;chatSend();}}}
+  if(mo){const open=()=>{(S.models||[]).some(x=>x.id===mo)?openModel(mo):setTimeout(open,400);};setTimeout(open,700);}
+})();
 </script>
 </body>
 </html>

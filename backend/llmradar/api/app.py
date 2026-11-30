@@ -40,6 +40,16 @@ def _importance(rank: int | None, fam: str, is_open_weight: bool | None) -> int:
     return t
 
 
+def _lb_domains(e: LeaderboardEntry | None) -> dict[str, float]:
+    """Per-domain indices for a leaderboard row, keyed without the 'index_' prefix."""
+    idx = (e.indices if e else None) or {}
+    return {
+        k[len("index_"):]: round(float(v), 2)
+        for k, v in idx.items()
+        if k.startswith("index_") and isinstance(v, (int, float))
+    }
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     setup_logging()
@@ -282,8 +292,11 @@ def radar(session: Session = Depends(get_db), limit: int = Query(400, ge=1, le=1
     for m in rows:
         pm = m.pricing_per_million or {}
         fam, color = family_of(m.provider)
-        e = match(m.canonical_name, lb_index)
+        alias = m.alias_target if isinstance(m.alias_target, dict) else None
+        alias_name = (alias or {}).get("name")
+        e = match(m.canonical_name, lb_index) or (match(alias_name, lb_index) if alias_name else None)
         lb_rank = e.rank_overall if e else None
+        arch = m.architecture_raw or {}
         items.append({
             "id": m.id, "name": m.canonical_name, "provider": m.provider,
             "family": fam, "family_color": color,
@@ -293,9 +306,16 @@ def radar(session: Session = Depends(get_db), limit: int = Query(400, ge=1, le=1
             "is_free": m.is_free, "is_open_weight": m.is_open_weight,
             "score": _elo(m), "modality": m.modality,
             "supported_parameters": m.supported_parameters,
+            "alias_of": alias_name, "arch": arch,
+            "tokenizer": m.tokenizer or arch.get("tokenizer"),
+            "instruct_type": m.instruct_type or arch.get("instruct_type"),
+            "knowledge_cutoff": m.knowledge_cutoff, "max_out": m.max_completion_tokens,
+            "hugging_face_id": m.hugging_face_id,
             "lb_rank": lb_rank, "lb_index": e.index_general if e else None,
             "lb_open": e.is_open_weight if e else None,
             "lb_params": e.params if e else None,
+            "lb_org": e.organization if e else None, "lb_license": e.license if e else None,
+            "lb_domains": _lb_domains(e),
             "importance": _importance(lb_rank, fam, m.is_open_weight),
         })
     providers = sorted({i["provider"] for i in items if i["provider"]})
@@ -660,7 +680,27 @@ def get_model(model_id: str, session: Session = Depends(get_db)) -> dict[str, An
     m = session.get(Model, model_id)
     if m is None:
         raise HTTPException(status_code=404, detail=f"model {model_id!r} not found")
-    return serialize_model(m, full=True)
+    data = serialize_model(m, full=True)
+    # Enrich with llm-stats specs (params, index, rank, license) — resolving aliases.
+    entries = session.scalars(
+        select(LeaderboardEntry).where(LeaderboardEntry.source_id == LB_SOURCE)
+    ).all()
+    lb_index = build_index(entries)
+    alias = m.alias_target if isinstance(m.alias_target, dict) else None
+    names = [m.canonical_name] + ([alias["name"]] if alias and alias.get("name") else [])
+    e = None
+    for n in names:
+        e = match(n, lb_index)
+        if e is not None:
+            break
+    if e is not None:
+        data["leaderboard"] = {
+            "name": e.name, "organization": e.organization, "license": e.license,
+            "params": e.params, "context": e.context, "release_date": e.release_date,
+            "index_general": e.index_general, "rank_overall": e.rank_overall,
+            "is_open_weight": e.is_open_weight, "indices": _lb_domains(e),
+        }
+    return data
 
 
 @app.get("/api/v1/sources")
