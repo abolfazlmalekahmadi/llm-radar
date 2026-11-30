@@ -123,7 +123,8 @@ def search_models(rows: list[dict[str, Any]], query: str, limit: int = 15) -> li
 
 def top_models(
     rows: list[dict[str, Any]], limit: int = 10, open_weight: bool | None = None,
-    max_input_price: float | None = None, min_index: float | None = None,
+    max_input_price: float | None = None, max_output_price: float | None = None,
+    min_index: float | None = None, min_context: int | None = None,
 ) -> list[dict[str, Any]]:
     out = rows
     if open_weight is not None:
@@ -132,20 +133,52 @@ def top_models(
         out = [r for r in out if (r["index"] or -1) >= float(min_index)]
     if max_input_price is not None:
         out = [r for r in out if r["price_in"] is not None and r["price_in"] <= float(max_input_price)]
+    if max_output_price is not None:
+        out = [r for r in out if r["price_out"] is not None and r["price_out"] <= float(max_output_price)]
+    if min_context is not None:
+        out = [r for r in out if (r["context"] or 0) >= int(min_context)]
     out = sorted(out, key=lambda r: (r["index"] if r["index"] is not None else -1), reverse=True)
     return [_public(r) for r in out[: max(1, min(limit, 50))]]
 
 
-def model_details(rows: list[dict[str, Any]], name: str) -> dict[str, Any]:
+def _resolve(rows: list[dict[str, Any]], name: str) -> dict[str, Any] | None:
+    """Best row for a model name: exact key, else most query tokens matched, then best index."""
+    toks = _tokens(name)
     base = _base_tokens(name)
+    if not toks:
+        return None
     cands = [r for r in rows if base and all(b in _hay(r) for b in base)]
     if not cands:
-        return {"found": False, "closest": search_models(rows, name, 6)}
+        return None
     want = key_full(name)
     exact = next((r for r in cands if key_full(r["name"]) == want), None)
-    if exact is None:
-        cands.sort(key=lambda r: (r["index"] if r["index"] is not None else -1), reverse=True)
-    target = exact or cands[0]
+    if exact is not None:
+        return exact
+
+    def score(r: dict[str, Any]) -> tuple[int, float]:
+        hay = _hay(r)
+        matched = sum(1 for t in toks if t in hay)
+        return (matched, r["index"] if r["index"] is not None else -1.0)
+
+    cands.sort(key=score, reverse=True)
+    return cands[0]
+
+
+def _age_days(date_str: Any) -> int | None:
+    if not date_str:
+        return None
+    try:
+        d = dt.date.fromisoformat(str(date_str)[:10])
+    except ValueError:
+        return None
+    return (dt.date.today() - d).days
+
+
+def model_details(rows: list[dict[str, Any]], name: str) -> dict[str, Any]:
+    target = _resolve(rows, name)
+    if target is None:
+        return {"found": False, "closest": search_models(rows, name, 6)}
+    base = _base_tokens(name)
     fam = base[0] if base else ""
     sibs = [r for r in rows if fam and fam in _hay(r)]
     sibs.sort(key=lambda r: (r["release_date"] or ""), reverse=True)
@@ -153,6 +186,74 @@ def model_details(rows: list[dict[str, Any]], name: str) -> dict[str, Any]:
         "found": True,
         "model": _public(target),
         "family_versions_newest_first": [_public(r) for r in sibs[:15]],
+    }
+
+
+def _gain(target: dict[str, Any], r: dict[str, Any]) -> float:
+    """How much better r is than target: index delta, else rank improvement."""
+    ti, ri = target["index"], r["index"]
+    if ti is not None and ri is not None and ri > ti:
+        return round(ri - ti, 2)
+    tr, rr = target["rank"], r["rank"]
+    if tr and rr and rr < tr:
+        return float(tr - rr)
+    return 0.0
+
+
+def better_than(
+    rows: list[dict[str, Any]], name: str, since_days: int = 0,
+    min_gain: float = 1.0, limit: int = 12,
+) -> dict[str, Any]:
+    """Models that outperform the given one (optionally only recent releases)."""
+    target = _resolve(rows, name)
+    if target is None:
+        return {"found": False, "closest": search_models(rows, name, 6)}
+    cands: list[tuple[float, dict[str, Any]]] = []
+    for r in rows:
+        if r is target:
+            continue
+        g = _gain(target, r)
+        if g < float(min_gain):
+            continue
+        if since_days:
+            age = _age_days(r["release_date"])
+            if age is None or age > since_days:
+                continue
+        cands.append((g, r))
+    cands.sort(key=lambda gr: (gr[1]["release_date"] or "", gr[0]), reverse=True)
+    better: list[dict[str, Any]] = []
+    for g, r in cands[: max(1, min(limit, 30))]:
+        row = _public(r)
+        row["gain"] = g
+        row["is_new"] = (_age_days(r["release_date"]) or 999) <= 7
+        better.append(row)
+    return {"found": True, "target": _public(target), "better": better}
+
+
+def compare_models(rows: list[dict[str, Any]], a: str, b: str) -> dict[str, Any]:
+    ra, rb = _resolve(rows, a), _resolve(rows, b)
+    missing = [n for n, r in ((a, ra), (b, rb)) if r is None]
+    if missing:
+        return {"found": False, "missing": missing,
+                "closest": {n: search_models(rows, n, 4) for n in missing}}
+
+    def d(x: Any, y: Any) -> float | None:
+        return None if (x is None or y is None) else round(float(y) - float(x), 4)
+
+    ia, ib = ra["index"], rb["index"]
+    winner = None
+    if ia is not None and ib is not None and ia != ib:
+        winner = ra["name"] if ia > ib else rb["name"]
+    return {
+        "found": True,
+        "a": _public(ra), "b": _public(rb),
+        "diff_b_minus_a": {
+            "index": d(ia, ib), "rank": d(ra["rank"], rb["rank"]),
+            "price_in": d(ra["price_in"], rb["price_in"]),
+            "price_out": d(ra["price_out"], rb["price_out"]),
+            "context": d(ra["context"], rb["context"]),
+        },
+        "better_index": winner,
     }
 
 
@@ -173,14 +274,17 @@ TOOLS: list[dict[str, Any]] = [
     {"type": "function", "function": {
         "name": "top_models",
         "description": (
-            "List the strongest models by llm-stats index, optionally filtered by price, "
-            "open-weights or a minimum index. Use it to recommend the best value option."
+            "List the strongest models by llm-stats index, optionally filtered by price "
+            "(USD per 1M in/out), open-weights, a minimum index or context. Use it for "
+            "budget questions (max_input_price / max_output_price) and 'best overall'."
         ),
         "parameters": {"type": "object", "properties": {
             "limit": {"type": "integer"},
             "open_weight": {"type": "boolean"},
             "max_input_price": {"type": "number", "description": "USD per 1M input tokens"},
+            "max_output_price": {"type": "number", "description": "USD per 1M output tokens"},
             "min_index": {"type": "number"},
+            "min_context": {"type": "integer"},
         }, "required": []},
     }},
     {"type": "function", "function": {
@@ -191,6 +295,31 @@ TOOLS: list[dict[str, Any]] = [
         ),
         "parameters": {"type": "object", "properties": {
             "name": {"type": "string"},
+        }, "required": ["name"]},
+    }},
+    {"type": "function", "function": {
+        "name": "compare_models",
+        "description": (
+            "Head-to-head comparison of two models: both rows plus the difference "
+            "(index, rank, input/output price, context) and which has the higher index. "
+            "Use it whenever the user asks to compare two models or 'A vs B'."
+        ),
+        "parameters": {"type": "object", "properties": {
+            "a": {"type": "string"}, "b": {"type": "string"},
+        }, "required": ["a", "b"]},
+    }},
+    {"type": "function", "function": {
+        "name": "better_than",
+        "description": (
+            "Everything that outperforms a given model, best/newest first, with the index "
+            "gain over it. Set since_days (e.g. 14) to only see models released recently — "
+            "use it to answer 'has something better than my model come out lately?'."
+        ),
+        "parameters": {"type": "object", "properties": {
+            "name": {"type": "string"},
+            "since_days": {"type": "integer"},
+            "min_gain": {"type": "number", "description": "minimum llm-stats index gain"},
+            "limit": {"type": "integer"},
         }, "required": ["name"]},
     }},
 ]
@@ -207,10 +336,22 @@ def _run_tool(rows: list[dict[str, Any]], name: str, args: dict[str, Any]) -> An
                 limit=int(lim) if lim else 10,
                 open_weight=args.get("open_weight"),
                 max_input_price=args.get("max_input_price"),
+                max_output_price=args.get("max_output_price"),
                 min_index=args.get("min_index"),
+                min_context=args.get("min_context"),
             )}
         if name == "model_details":
             return model_details(rows, str(args.get("name") or ""))
+        if name == "compare_models":
+            return compare_models(rows, str(args.get("a") or ""), str(args.get("b") or ""))
+        if name == "better_than":
+            lim = args.get("limit")
+            return better_than(
+                rows, str(args.get("name") or ""),
+                since_days=int(args.get("since_days") or 0),
+                min_gain=float(args.get("min_gain") or 1.0),
+                limit=int(lim) if lim else 12,
+            )
     except (TypeError, ValueError) as exc:  # bad args from the model
         return {"error": str(exc)}
     return {"error": f"unknown tool {name!r}"}
@@ -219,30 +360,34 @@ def _run_tool(rows: list[dict[str, Any]], name: str, args: dict[str, Any]) -> An
 # --------------------------------------------------------------------------- #
 # Agent loop
 # --------------------------------------------------------------------------- #
-SYSTEM_PROMPT = """You are "Radar Advisor", the agentic assistant inside LLM Radar \
-(a service that tracks LLM releases, prices and the llm-stats leaderboard). Today is {date}.
+SYSTEM_PROMPT = """You are "Radar Advisor", an expert analyst of the LLM market embedded \
+in LLM Radar (which tracks model releases, prices and the llm-stats leaderboard). Today is {date}.
 
-The user names a model they currently use and wants the best NEXT model that clearly \
-outperforms it at a comparable or reasonable price.
+You help the user pick models. You can do four things:
+1. Upgrade advice — the user names the model they use; find the best NEXT model that clearly \
+   outperforms it at a comparable/reasonable price.
+2. Head-to-head comparison — compare two models (compare_models).
+3. Budget picks — the best model for a price cap (top_models with max_input_price / max_output_price).
+4. "Anything better out yet?" — what has come out recently that beats the user's model \
+   (better_than with since_days).
 
 Method (always):
-1. Call search_models (or model_details) to resolve the user's current model and see \
-   its family's other versions and its price.
-2. Find candidates that outperform it: a NEWER version of the same family, and the \
-   strongest models overall with a reasonable price (top_models).
-3. Recommend concretely.
+- Resolve names with search_models / model_details before answering; use compare_models for \
+  comparisons and better_than for 'is something better out' questions.
+- Judge like an expert: llm-stats index and rank (quality), input/output price per 1M tokens \
+  (cost), context window, open-weight vs closed, and how recently it was released.
 
 Rules:
-- Use ONLY data from the tools. Never invent models, numbers or prices.
-- "Better" = higher index (and/or better rank). Prefer a newer version of the SAME \
-  family when its price is comparable (+/- ~50%). Otherwise recommend the strongest \
-  model within roughly 2x the user's input price, unless the user asks for the absolute best.
-- Always give: model name, lab, llm-stats index and rank, input/output price per 1M \
-  tokens, and release date; say if it is open-weight.
+- Use ONLY data from the tools. Never invent models, numbers, prices or dates.
+- "Better" = higher index (and/or better rank). Prefer a newer version of the SAME family when \
+  its price is comparable (+/- ~50%). Otherwise recommend the strongest model within roughly 2x \
+  the user's input price, unless the user asks for the absolute best or a specific budget.
+- Always give, per model: name, lab, llm-stats index and rank, input/output price per 1M tokens, \
+  and release date; say if it is open-weight.
 - Prices are USD per 1,000,000 tokens.
-- If the user's model is not in the catalogue, say so and offer the closest matches.
-- Write in the SAME language the user used (Persian or English). Be short: a couple of \
-  bullets then a one-line "Use this:" recommendation.
+- If a model is not in the catalogue, say so and offer the closest matches.
+- Write in the SAME language the user used (Persian or English). Be short and sharp: a few \
+  bullets, then a one-line "Use this:" (or "Verdict:") recommendation.
 {signals}"""
 
 

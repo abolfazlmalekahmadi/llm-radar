@@ -614,6 +614,19 @@ def chat_route(body: ChatIn, session: Session = Depends(get_db)) -> dict[str, An
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
+@app.get("/api/v1/chat/watch")
+def chat_watch(
+    name: str = Query(..., min_length=1),
+    days: int = Query(14, ge=1, le=365),
+    min_gain: float = Query(1.0, ge=0),
+    limit: int = Query(8, ge=1, le=30),
+    session: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Deterministic 'anything better than my model lately?' — powers the Advisor's Watch."""
+    rows = advisor._catalogue(session)
+    return advisor.better_than(rows, name, since_days=days, min_gain=min_gain, limit=limit)
+
+
 @app.get("/api/v1/models/{model_id:path}/history")
 def get_model_history(
     model_id: str,

@@ -156,6 +156,16 @@ canvas{width:100%;height:100%;display:block;background:#08111c}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chips button{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:20px;padding:4px 11px;font:12px Inter;cursor:pointer}
 .chips button:hover{border-color:var(--cyan);color:var(--cyan)}
+.chat-watch{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--panel)}
+.chat-watch .w-lbl{font:800 12px Inter;color:var(--txt)}
+.chat-watch input{flex:1;min-width:170px;background:var(--bg);border:1px solid var(--border);color:var(--txt);border-radius:8px;padding:6px 9px;font:12px var(--mono)}
+.watch-alerts{display:flex;flex-wrap:wrap;gap:6px}
+.watch-alerts:empty{display:none}
+.wa{border:1px solid var(--border);border-inline-start:3px solid var(--green);border-radius:9px;padding:6px 10px;background:var(--panel);font-size:12px;cursor:pointer}
+.wa.new{border-inline-start-color:var(--amber)}
+.wa:hover{border-color:var(--cyan)}
+.wa b{color:#fff}
+.wa .m{color:var(--muted);font-size:10px;font-family:var(--mono);margin-top:2px}
 .typing{color:var(--muted);font-size:12px;align-self:flex-start;padding:6px 2px}
 .tbar{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;padding:12px 14px;margin-bottom:14px;
   border:1px solid var(--border);border-radius:14px;background:linear-gradient(180deg,rgba(12,20,36,.75),rgba(8,13,24,.5));
@@ -297,6 +307,14 @@ td.num{font-family:var(--mono)}
               <span class="chat-tools" id="chat-save-note"></span>
             </div>
           </div>
+          <div class="chat-watch" id="chat-watch">
+            <span class="w-lbl">🔔 Watch</span>
+            <input id="watch-model" placeholder="your current model (e.g. Qwen 3.5)">
+            <button class="ff" id="watch-set" type="button">Watch</button>
+            <button class="ff hidden" id="watch-clear" type="button">Stop</button>
+            <span class="chat-tools" id="watch-status"></span>
+          </div>
+          <div class="watch-alerts" id="watch-alerts"></div>
           <div class="chips" id="chat-chips"></div>
           <div class="chat-msgs" id="chat-msgs"></div>
           <div class="chat-in">
@@ -366,6 +384,7 @@ async function loadAll(){
   if(wn){S.wn=wn;renderWhatsNew();}
   if(up){S.scout=up.items||[];S.upcoming=S.scout.filter(x=>x.kind==='upcoming');renderScout();}
   if(nm){S.nmEvents=nm.items||[];renderNewModels();}
+  renderWatch();
   if(evI)S.eventsImpt=evI.items||[];
   if(evA)S.eventsAll=evA.items||[];
   if(evI||evA)renderFeed();
@@ -852,8 +871,9 @@ function renderNews(){
 const CHAT_LS='llmradar.chat.cfg';
 const CHAT_CHIPS=[
   'I use Qwen 3.5 — what should I switch to?',
-  'Something better than GPT-6.2 Astra at a similar price?',
-  'Best cheap open-weight model right now?',
+  'Compare GLM-5.3-Flash vs DeepSeek-V4.1-Flash',
+  'Anything better than my model that came out this week?',
+  'Best model under $0.50 per 1M input',
   'من الان Qwen 3.5 استفاده می‌کنم، چی بهتره؟',
 ];
 function chatState(){if(!S.chat)S.chat={messages:[],busy:false,defaults:null,bound:false};return S.chat;}
@@ -882,7 +902,7 @@ function chatBubble(role,content,used){
 function chatRender(){
   const el=$('#chat-msgs');if(!el)return;const st=chatState();
   if(!st.messages.length){
-    el.innerHTML='<div class="msg bot"><div class="who">Radar Advisor</div>Name a model you use and I\'ll find the best next model for a reasonable price — reading our live catalogue and the llm-stats leaderboard.<div class="tools">try a suggestion below ↓ · <b>/api/v1/chat</b></div></div>';
+    el.innerHTML='<div class="msg bot"><div class="who">Radar Advisor</div>I\'m your model-market analyst. Ask me to <b>pick the next model</b> for one you use, <b>compare two models</b>, <b>find the best under a budget</b>, or <b>watch your model</b> and flag anything better that ships. I read our live catalogue + the llm-stats leaderboard.<div class="tools">try a suggestion below ↓ · <b>/api/v1/chat</b></div></div>';
   }else{
     el.innerHTML=st.messages.map(m=>chatBubble(m.role,m.content,m.used)).join('')+(st.busy?'<div class="typing">Radar Advisor is looking it up…</div>':'');
   }
@@ -931,6 +951,31 @@ async function chatSend(){
   }catch(e){st.messages.push({role:'error',content:'Could not answer: '+e.message});}
   finally{st.busy=false;chatRender();}
 }
+const CHAT_WATCH_LS='llmradar.chat.watch';
+function watchGet(){try{return localStorage.getItem(CHAT_WATCH_LS)||''}catch(e){return ''}}
+function watchSet(m){try{m?localStorage.setItem(CHAT_WATCH_LS,m):localStorage.removeItem(CHAT_WATCH_LS)}catch(e){}}
+function chatTabBadge(on){const b=document.querySelector('.tab[data-v=chat]');if(b)b.innerHTML=on?'💬 Advisor <span style="color:var(--amber)">●</span>':'💬 Advisor';}
+async function renderWatch(){
+  const box=$('#watch-alerts');if(!box)return;
+  const inp=$('#watch-model'),st=$('#watch-status'),clr=$('#watch-clear');
+  const m=watchGet();
+  if(inp)inp.value=m;
+  if(clr)clr.classList.toggle('hidden',!m);
+  if(!m){box.innerHTML='';if(st)st.textContent='';chatTabBadge(false);return;}
+  if(st)st.textContent='checking…';
+  try{
+    const r=await fetch('/api/v1/chat/watch?name='+encodeURIComponent(m)+'&days=14&limit=6');
+    const d=await r.json();
+    if(!r.ok||!d.found){box.innerHTML='';if(st)st.textContent=(d.detail||('not found in the catalogue: '+m));chatTabBadge(false);return;}
+    const t=d.target||{};
+    if(st)st.textContent='watching '+(t.name||m)+(t.index!=null?(' · index '+t.index):'');
+    const list=d.better||[];
+    if(!list.length){box.innerHTML='<span class="chat-tools">nothing better in the last 14 days</span>';chatTabBadge(false);return;}
+    box.innerHTML=list.map(b=>`<div class="wa ${b.is_new?'new':''}" data-n="${esc(b.name)}"><b>▲ ${esc(b.name)}</b> · +${b.gain} idx${b.price_in!=null?(' · $'+b.price_in+' in'):''}<div class="m">${esc(b.org||'')}${b.release_date?(' · '+esc(b.release_date)):''}${b.open_weight?' · open-weight':''}</div></div>`).join('');
+    box.querySelectorAll('.wa').forEach(el=>el.onclick=()=>{$('#chat-input').value='Is '+el.dataset.n+' better than my '+m+'? Should I switch?';chatSend();$('#chat').scrollTop=0;});
+    chatTabBadge(list.some(b=>b.is_new));
+  }catch(e){box.innerHTML='';if(st)st.textContent='watch failed: '+e.message;}
+}
 function chatInit(){
   const st=chatState();
   if(!st.bound){
@@ -947,7 +992,10 @@ function chatInit(){
     $('#chat-load').onclick=chatLoadModels;
     $('#chat-save').onclick=chatSaveCfg;
     $('#chat-reset').onclick=()=>{try{localStorage.removeItem(CHAT_LS)}catch(e){};['chat-base','chat-key','chat-model'].forEach(id=>$('#'+id).value='');chatLoadDefaults();if($('#chat-save-note'))$('#chat-save-note').textContent='reset to server default';};
-    chatLoadDefaults();
+    $('#watch-set').onclick=()=>{const v=$('#watch-model').value.trim();if(v){watchSet(v);renderWatch();}};
+    $('#watch-clear').onclick=()=>{watchSet('');const wm=$('#watch-model');if(wm)wm.value='';renderWatch();};
+    $('#watch-model').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const v=e.target.value.trim();if(v){watchSet(v);renderWatch();}}});
+    chatLoadDefaults();renderWatch();
   }
   chatRender();
 }
@@ -1019,7 +1067,7 @@ function connect(){const es=new EventSource('/api/v1/stream');
   es.addEventListener('event',ev=>{try{const e=JSON.parse(ev.data);S.eventsImpt.unshift(e);S.eventsAll.unshift(e);renderFeed();
     if(e.severity==='CRITICAL'&&e.type==='NEW_MODEL')alarm(e);
     if(e.type==='NEW_MODEL'){const p=e.payload||{};
-      S.nmEvents.unshift(e);renderNewModels();
+      S.nmEvents.unshift(e);renderNewModels();renderWatch();
       const m={name:p.name||e.title,organization:p.organization,provider:p.provider,
         lb_rank:p.rank!=null?p.rank:p.rank_overall,lb_index:p.index_general,
         is_open_weight:p.is_open_weight,created:new Date().toISOString()};
@@ -1043,7 +1091,7 @@ const HINTS={tiers:'Four radars, one per class of model: Flagship, Open-weight, 
   fresh:'Only recent releases. Rings = time. Gold #N = llm-stats rank. The sweep flashes the models it crosses.',
   family:'Sector = lab family · radius = time · gold ring = top-10 rank.',open:'Only open-weight models. Hollow dots. Ring = time.',
   buzz:'Radius = llm-stats score (closer to center = better). Green = open-weight.'};
-function applyHint(){if(S.view==='chat'){$('#hint').textContent='Name a model you use — the advisor reads our catalogue and the llm-stats board and suggests the next, better model at a fair price.';return;}if(S.view==='galaxy'){$('#hint').textContent=S.galaxyFocus?'Orbits by age: inner = newest, outer = oldest. Dot colour = lab, size = model size. Click empty space to go back.':'Four galaxies of models. Click a galaxy to open its orbits.';return;}$('#hint').textContent=HINTS[S.radarMode]||'';}
+function applyHint(){if(S.view==='chat'){$('#hint').textContent='Your model-market analyst: upgrade advice, head-to-head comparisons, budget picks, and a Watch that flags anything better than your model.';return;}if(S.view==='galaxy'){$('#hint').textContent=S.galaxyFocus?'Orbits by age: inner = newest, outer = oldest. Dot colour = lab, size = model size. Click empty space to go back.':'Four galaxies of models. Click a galaxy to open its orbits.';return;}$('#hint').textContent=HINTS[S.radarMode]||'';}
 
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));t.classList.add('active');S.view=t.dataset.v;
   if(S.view==='galaxy')S.galaxyFocus=null;
@@ -1095,6 +1143,10 @@ sizeCanvas();loadAll();connect();applyHint();requestAnimationFrame(loop);setInte
     $('#cwrap').classList.remove('hidden');$('#modes').classList.add('hidden');$('#winbar').classList.add('hidden');
     ['tracker','leaderboard','news','sources','chat'].forEach(p=>$('#'+p).classList.add('hidden'));
     sizeCanvas();renderLegend();applyHint();}})();
+(function(){const q=new URLSearchParams(location.search);const w=q.get('watch'),c=q.get('c');
+  if(w)watchSet(w);
+  if(w||c){const b=document.querySelector('.tab[data-v=chat]');if(b)b.click();
+    if(c){const inp=$('#chat-input');if(inp){inp.value=c;chatSend();}}}})();
 </script>
 </body>
 </html>

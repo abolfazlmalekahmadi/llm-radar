@@ -70,3 +70,43 @@ def test_run_tool_dispatch(session):
     out = chat._run_tool(rows, "search_models", {"query": "qwen"})
     assert out["models"] and out["models"][0]["name"] == "Qwen 3.5"
     assert chat._run_tool(rows, "nope", {})["error"]
+
+
+def test_compare_models(session):
+    _lb(session, "a", "Alpha", "x", 50.0, 9, in_price=1.0, out_price=2.0, open_weight=True)
+    _lb(session, "b", "Beta", "y", 55.0, 4, in_price=2.0, out_price=4.0, open_weight=False)
+    rows = chat._catalogue(session)
+    c = chat.compare_models(rows, "Alpha", "Beta")
+    assert c["found"] and c["better_index"] == "Beta"
+    assert c["diff_b_minus_a"]["index"] == 5.0
+    assert c["diff_b_minus_a"]["price_in"] == 1.0
+    assert chat.compare_models(rows, "Alpha", "nope")["found"] is False
+
+
+def test_better_than_recent(session):
+    import datetime as dt
+
+    today = dt.date.today()
+    recent = (today - dt.timedelta(days=3)).isoformat()
+    older = (today - dt.timedelta(days=60)).isoformat()
+    _lb(session, "old", "Old 1", "x", 40.0, 50, rel=older)
+    _lb(session, "new", "New 2", "x", 48.0, 20, rel=recent)      # better + fresh
+    _lb(session, "mid", "Mid 1.5", "x", 41.0, 45, rel=older)     # better but old
+    _lb(session, "worse", "Worse", "x", 30.0, 99, rel=recent)    # not better
+    rows = chat._catalogue(session)
+
+    names = [r["name"] for r in chat.better_than(rows, "Old 1")["better"]]
+    assert "New 2" in names and "Mid 1.5" in names and "Worse" not in names
+
+    fresh = chat.better_than(rows, "Old 1", since_days=14)["better"]
+    fnames = [r["name"] for r in fresh]
+    assert "New 2" in fnames and "Mid 1.5" not in fnames
+    assert next(r for r in fresh if r["name"] == "New 2")["is_new"] is True
+
+
+def test_run_tool_compare_and_better(session):
+    _lb(session, "a", "Alpha", "x", 50.0, 9)
+    _lb(session, "b", "Beta", "y", 55.0, 4)
+    rows = chat._catalogue(session)
+    assert chat._run_tool(rows, "compare_models", {"a": "Alpha", "b": "Beta"})["better_index"] == "Beta"
+    assert chat._run_tool(rows, "better_than", {"name": "Alpha"})["better"][0]["name"] == "Beta"
