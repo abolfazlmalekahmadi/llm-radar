@@ -89,9 +89,16 @@ class Fetcher:
         etag: str | None = None,
         last_modified: str | None = None,
         method: str = "GET",
+        json_body: Any | None = None,
     ) -> FetchResult:
         host = urlsplit(url).netloc
         headers: dict[str, str] = {}
+        content: bytes | None = None
+        if json_body is not None:
+            import json as _json
+
+            headers["Content-Type"] = "application/json"
+            content = _json.dumps(json_body).encode("utf-8")
         if etag:
             headers["If-None-Match"] = etag
         if last_modified:
@@ -102,7 +109,7 @@ class Fetcher:
         for attempt in range(attempts):
             await self._throttle(host)
             try:
-                resp = await self._client.request(method, url, headers=headers)
+                resp = await self._client.request(method, url, headers=headers, content=content)
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 last_err = f"{type(exc).__name__}: {exc}"
                 await asyncio.sleep(min(2**attempt, 30))
@@ -139,3 +146,6 @@ class Fetcher:
 
     async def get_json(self, url: str, **kw: Any) -> FetchResult:
         return await self.fetch(url, **kw)
+
+    async def post_json(self, url: str, payload: Any, **kw: Any) -> FetchResult:
+        return await self.fetch(url, method="POST", json_body=payload, **kw)

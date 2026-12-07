@@ -11,6 +11,10 @@ row is more honest than a fragile scraper. Marketplace rows are flagged "volatil
 
 from __future__ import annotations
 
+import json
+import os
+import re
+import tempfile
 from functools import lru_cache
 from pathlib import Path
 from statistics import median
@@ -23,9 +27,17 @@ from .config import get_settings
 # Fields an offer may set; everything else comes from the GPU reference specs.
 _OFFER_FIELDS = (
     "provider", "category", "gpu", "gpus_per_node",
-    "price_per_gpu_hour", "price_per_node_hour", "price_low", "price_note",
+    "price_per_gpu_hour", "price_per_node_hour", "price_low", "price_median", "price_note",
     "rental_model", "regions", "eu", "on_demand", "source_url", "notes", "verified",
+    "live", "aggregator", "price_source", "updated_at",
 )
+
+
+def _pkey(provider: Any, gpu: Any) -> str:
+    """Match key for merging a live price onto a curated row (provider+GPU, loose)."""
+    p = re.sub(r"[^a-z0-9]", "", str(provider or "").lower())
+    g = re.sub(r"[^a-z0-9]", "", str(gpu or "").lower())
+    return f"{p}|{g}"
 
 
 def _round(x: float | None, n: int = 2) -> float | None:
@@ -58,9 +70,84 @@ def _enrich(offer: dict[str, Any], gpus: dict[str, dict[str, Any]]) -> dict[str,
     out["price_per_gpu_hour"] = _round(per_gpu)
     out["price_per_node_hour"] = _round(per_node)
     out["price_low"] = _round(offer.get("price_low"))
+    out["price_median"] = _round(offer.get("price_median"))
+    out["live"] = bool(offer.get("live", False))
+    out["aggregator"] = offer.get("aggregator")
+    out["price_source"] = offer.get("price_source")
+    out["updated_at"] = offer.get("updated_at")
     out["vram_per_node_gb"] = (out["vram_gb"] * n) if (out["vram_gb"] and n) else out["vram_gb"]
     out["volatile"] = bool(offer.get("category") == "Marketplace")
     return out
+
+
+def merge_offers(curated: list[dict[str, Any]], live: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Overlay live prices on the curated rows (same provider+GPU wins); append the rest."""
+    if not live:
+        return [dict(o) for o in curated]
+    result = [dict(o) for o in curated]
+    index: dict[str, int] = {}
+    for i, o in enumerate(result):
+        index.setdefault(_pkey(o.get("provider"), o.get("gpu")), i)
+    for L in live:
+        i = index.get(_pkey(L.get("provider"), L.get("gpu")))
+        if i is None:
+            result.append(dict(L))
+            continue
+        o = result[i]
+        for k in ("price_per_gpu_hour", "price_median", "price_note", "live",
+                  "aggregator", "price_source", "updated_at", "regions", "on_demand"):
+            if L.get(k) is not None:
+                o[k] = L[k]
+        o["live"] = True
+    return result
+
+
+def read_cache(path: Path | str | None = None) -> dict[str, Any] | None:
+    p = Path(path) if path else get_settings().gpu_cache_file
+    try:
+        data = json.loads(Path(p).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def write_cache(data: dict[str, Any], path: Path | str | None = None) -> Path:
+    """Atomically replace the cache so a reader never sees a half-written file."""
+    p = Path(path) if path else get_settings().gpu_cache_file
+    p.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(p.parent), prefix=p.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False)
+        os.replace(tmp, p)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+    return p
+
+
+def effective_catalog(
+    path: Path | str | None = None, cache_path: Path | str | None = None
+) -> dict[str, Any]:
+    """Curated catalogue with any live prices from the cache overlaid.
+
+    Curated edits always apply (the cache stores only the live deltas, not the full
+    catalogue), so adding a provider to the YAML shows up even before the next refresh.
+    """
+    cat = load_catalog(path)
+    cache = read_cache(cache_path)
+    live = (cache or {}).get("live") or []
+    # Re-enrich after merging so appended live-only rows also get reference specs (VRAM/FLOPS).
+    offers = [_enrich(o, cat["gpus"]) for o in merge_offers(cat["offers"], live)]
+    return {
+        "as_of": cat["as_of"],
+        "disclaimer": cat["disclaimer"],
+        "gpus": cat["gpus"],
+        "offers": offers,
+        "updated_at": (cache or {}).get("updated_at"),
+        "sources": (cache or {}).get("sources") or [],
+        "live": bool(live),
+    }
 
 
 @lru_cache(maxsize=8)
@@ -89,6 +176,7 @@ def _matches(o: dict[str, Any], q: str) -> bool:
 
 def list_offers(
     path: Path | str | None = None,
+    cache_path: Path | str | None = None,
     *,
     q: str | None = None,
     gpu: str | None = None,
@@ -100,7 +188,7 @@ def list_offers(
     sort: str = "price",
 ) -> dict[str, Any]:
     """Return the catalogue, optionally filtered and sorted, with summary stats."""
-    cat = load_catalog(path)
+    cat = effective_catalog(path, cache_path)
     offers = list(cat["offers"])
 
     if q:
@@ -136,6 +224,9 @@ def list_offers(
     return {
         "as_of": cat["as_of"],
         "disclaimer": cat["disclaimer"],
+        "updated_at": cat.get("updated_at"),
+        "live": bool(cat.get("live")),
+        "sources": cat.get("sources") or [],
         "count": len(offers),
         "gpu_types": sorted({o["gpu"] for o in offers if o["gpu"]}),
         "categories": sorted({o["category"] for o in offers if o["category"]}),

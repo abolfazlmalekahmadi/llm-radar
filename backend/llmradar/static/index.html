@@ -236,6 +236,7 @@ td.num{font-family:var(--mono)}
 td.price{color:var(--green);font-weight:700}
 .muted{color:var(--muted)}
 .pill.amber{color:var(--amber);border-color:rgba(245,158,11,.4)}
+.pill.live{color:var(--cyan);border-color:rgba(34,211,238,.5)}
 .src{border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--panel)}
 .src .h{display:flex;align-items:center;gap:7px;font-weight:600}
 .src .h i{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
@@ -968,10 +969,11 @@ function renderNews(){
 function gpuFilt(){if(!S.gpuFilter)S.gpuFilter={q:'',gpu:'',cat:'',eu:false,od:false,max:'',sort:'price'};return S.gpuFilter;}
 async function openGpu(){if(!S.gpu){renderGpu();S.gpu=await j('/api/v1/gpu');}renderGpu();}
 function gpuRows(rows,f){return rows.map(o=>{
-  const tags=[o.eu?'<span class="pill ow">EU</span>':'',!o.on_demand?'<span class="pill new">reservation</span>':'',
+  const tags=[o.live?'<span class="pill live">live</span>':'',o.eu?'<span class="pill ow">EU</span>':'',!o.on_demand?'<span class="pill new">reservation</span>':'',
     o.volatile?'<span class="pill amber">volatile</span>':'',o.verified===false?'<span class="pill">unverified</span>':''].join('');
+  const via=(o.live&&o.aggregator)?`<div class="muted" style="font-size:10px">via ${esc(o.aggregator)}</div>`:'';
   return `<tr>
-    <td><b>${esc(o.provider)}</b> ${tags}</td>
+    <td><b>${esc(o.provider)}</b> ${tags}${via}</td>
     <td>${esc(o.gpu)}</td>
     <td class="num">${o.vram_gb?o.vram_gb+' GB':'–'}</td>
     <td class="num">${o.flops_bf16?o.flops_bf16+' TF':'–'}</td>
@@ -1028,9 +1030,15 @@ function renderGpu(){
       <option value="vram" ${f.sort==='vram'?'selected':''}>sort: VRAM</option>
       <option value="flops" ${f.sort==='flops'?'selected':''}>sort: FLOPS</option></select></div>`;
   const specRows=Object.entries(g.gpus||{}).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v.arch||'')}</td><td class="num">${v.vram_gb} GB</td><td class="num">${v.flops_bf16} TF</td><td class="num">${v.mem_bw_gb_s||'–'} GB/s</td></tr>`).join('');
+  const fresh=g.live?`<span class="pill live">live</span> updated ${esc(ago(g.updated_at)||'just now')} · base ${esc(g.as_of||'')}`
+    :`<span class="pill">curated</span> snapshot ${esc(g.as_of||'')}`;
   box.innerHTML=`
-    <div class="muted" style="font-size:12px;margin-bottom:10px">Rentable cloud GPUs — type, VRAM, BF16 FLOPS and hourly price, each row linked to its provider page.
-      Snapshot <b style="color:var(--txt)">${esc(g.as_of||'')}</b>. ${esc(g.disclaimer||'')}</div>
+    <div class="muted" style="font-size:12px;margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span style="flex:1;min-width:240px">Rentable cloud GPUs — type, VRAM, BF16 FLOPS and hourly price, each row linked to its provider page. ${esc(g.disclaimer||'')}</span>
+      <span style="white-space:nowrap">${fresh}</span>
+      <button class="ff" id="gpu-refresh" type="button">↻ Refresh now</button>
+      <span class="chat-tools" id="gpu-refreshing"></span>
+    </div>
     ${stats}${bar}
     <table><thead><tr><th>Provider</th><th>GPU</th><th>VRAM</th><th>FLOPS (BF16)</th><th>$/GPU·hr</th><th>$/node·hr</th><th>node</th><th>rental model</th><th>region</th><th>src</th></tr></thead>
       <tbody id="gpu-tbody"></tbody></table>
@@ -1044,6 +1052,12 @@ function renderGpu(){
   $('#gpu-eu').addEventListener('change',e=>set('eu',e.target.checked));
   $('#gpu-od').addEventListener('change',e=>set('od',e.target.checked));
   $('#gpu-sort').addEventListener('change',e=>set('sort',e.target.value));
+  const rb=$('#gpu-refresh');
+  if(rb)rb.onclick=async()=>{const st=$('#gpu-refreshing');if(st)st.textContent='refreshing…';rb.disabled=true;
+    try{const r=await fetch('/api/v1/gpu/refresh',{method:'POST'});
+      if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.detail||('HTTP '+r.status));}
+      S.gpu=await j('/api/v1/gpu');renderGpu();
+    }catch(e){if(st)st.textContent='failed: '+e.message;rb.disabled=false;}};
   applyGpu();
 }
 

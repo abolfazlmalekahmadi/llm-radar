@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     database_url: str = f"sqlite:///{REPO_ROOT / 'llmradar.db'}"
     sources_file: Path = REPO_ROOT / "sources.yaml"
     gpu_catalog_file: Path = REPO_ROOT / "gpu_catalog.yaml"
+    gpu_sources_file: Path = REPO_ROOT / "gpu_sources.yaml"
+    gpu_cache_file: Path = REPO_ROOT / "gpu_live.json"
+    gpu_refresh_interval: int = 1800  # seconds between live GPU price refreshes
+    runpod_api_key: str | None = None
 
     # Crawling
     user_agent: str = "LLMRadar/0.1 (+https://example.com/llm-radar; contact: ops@example.com)"

@@ -1,0 +1,53 @@
+# Live GPU price sources for the "GPU rent" tab.
+#
+# Two ways to get a live price, so the catalogue is always as fresh as possible:
+#   kind: api  -> a built-in handler (see gpu_live.API_HANDLERS) with a public JSON API
+#   kind: html -> fetch the page and pull the price with a regex
+#
+# The curated gpu_catalog.yaml stays as the always-available base; live prices are
+# overlaid on top (same provider+GPU wins) and anything new is appended. If a source
+# fails or stops matching, it is skipped and the last good / curated value is kept.
+sources:
+  # --- API path -----------------------------------------------------------
+  - id: shadeform
+    kind: api
+    provider: Shadeform
+    url: https://api.shadeform.ai/v1/instances/types
+    interval: 1800
+    enabled: true
+    note: "aggregator with public pricing for ~15 clouds; no key needed"
+
+  - id: runpod
+    kind: api
+    provider: Runpod
+    url: https://api.runpod.io/graphql
+    needs_key: RUNPOD_API_KEY
+    interval: 3600
+    enabled: true
+    note: "needs RUNPOD_API_KEY; skipped (keeps the curated row) until it is set"
+
+  # Vast.ai's public endpoint currently returns a small, noisy sample, so it is off
+  # by default — flip enabled to true if you want its marketplace floors.
+  - id: vast
+    kind: api
+    provider: Vast.ai
+    url: https://console.vast.ai/api/v0/bundles/
+    interval: 1800
+    enabled: false
+    note: "marketplace; volatile"
+
+  # --- HTML / scrape path -------------------------------------------------
+  - id: latitude_h100
+    kind: html
+    provider: Latitude.sh
+    gpu: H100 SXM
+    url: https://www.latitude.sh/pricing
+    # capture group 1 = price; DOTALL window between the GPU label and its hourly rate
+    pattern: '1 x NVIDIA H100 80GB[\s\S]{0,6000}?\$([0-9]+\.[0-9]{2})/hr'
+    currency: USD
+    per: gpu_hour
+    eu: false
+    on_demand: true
+    interval: 3600
+    enabled: true
+    note: "parsed from their public pricing table"

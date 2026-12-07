@@ -6,6 +6,8 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
 from . import events as event_engine
+from . import gpu_live
+from .config import get_settings
 from .db import Base, get_sessionmaker, make_engine, make_sessionmaker, session_scope
 from .http import Fetcher
 from .ingest.feed import FeedIngestor
@@ -20,6 +22,7 @@ MODELS_JOB = "openrouter_models"
 ENDPOINTS_JOB = "openrouter_endpoints"
 FEEDS_JOB = "feeds_hourly"
 LEADERBOARD_JOB = "llm_stats_leaderboard"
+GPU_JOB = "gpu_prices"
 
 # Only one ingest writer at a time — SQLite (local dev) locks on concurrent writes.
 _LOCK = asyncio.Lock()
@@ -69,6 +72,17 @@ async def job_leaderboards() -> None:
                 log.info("llm-stats: %s", report.as_dict())
 
 
+async def job_gpu_prices() -> None:
+    """Refresh live GPU rental prices. Uses its own Fetcher (no DB), but shares _LOCK."""
+    async with _LOCK:
+        try:
+            report = await gpu_live.refresh()
+            log.info("gpu prices: %d live offers from %d sources",
+                     report.get("live", 0), len(report.get("sources", [])))
+        except Exception as exc:  # never let a price refresh take the scheduler down
+            log.warning("gpu price refresh failed: %s", exc)
+
+
 class Runner:
     def __init__(self) -> None:
         engine = make_engine()
@@ -92,11 +106,15 @@ class Runner:
         lb_iv = specs[LEADERBOARD_JOB].interval if LEADERBOARD_JOB in specs else 600
         self.scheduler.add_job(job_leaderboards, IntervalTrigger(seconds=lb_iv),
                                id=LEADERBOARD_JOB, max_instances=1, coalesce=True)
+        gpu_iv = get_settings().gpu_refresh_interval
+        self.scheduler.add_job(job_gpu_prices, IntervalTrigger(seconds=gpu_iv),
+                               id=GPU_JOB, max_instances=1, coalesce=True)
 
     async def serve(self) -> None:
         self.register()
-        # first pass shortly after boot so the dashboard has news immediately
+        # first pass shortly after boot so the dashboard has news + live GPU prices
         self.scheduler.add_job(job_feeds, id="feeds_boot", misfire_grace_time=None)
+        self.scheduler.add_job(job_gpu_prices, id="gpu_boot", misfire_grace_time=None)
         self.scheduler.start()
         log.info("scheduler started with %d jobs", len(self.scheduler.get_jobs()))
         try:

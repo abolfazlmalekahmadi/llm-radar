@@ -122,6 +122,22 @@ def cmd_ingest_all(args: argparse.Namespace) -> int:
     return asyncio.run(_run())
 
 
+def cmd_refresh_gpu(_args: argparse.Namespace) -> int:
+    """Fetch live GPU rental prices (Shadeform API + configured scrapes) into the cache."""
+    import json
+
+    from . import gpu_live
+    from .http import Fetcher
+
+    async def _run() -> int:
+        async with Fetcher() as fetcher:
+            report = await gpu_live.refresh(fetcher)
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0
+
+    return asyncio.run(_run())
+
+
 def cmd_sources_list(args: argparse.Namespace) -> int:
     specs = load_sources()
     if args.category:
@@ -240,6 +256,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", required=True)
 
     sub.add_parser("init-db", help="create tables and sync sources.yaml").set_defaults(func=cmd_init_db)
+
+    sub.add_parser("refresh-gpu", help="refresh live GPU rental prices into the cache").set_defaults(
+        func=cmd_refresh_gpu
+    )
 
     ing = sub.add_parser("ingest", help="run ingesters")
     ing_sub = ing.add_subparsers(dest="target", required=True)

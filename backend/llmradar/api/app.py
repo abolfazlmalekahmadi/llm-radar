@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from .. import chat as advisor
 from .. import gpu as gpu_catalog
+from .. import gpu_live
 from ..config import get_settings
 from ..db import get_db, get_sessionmaker
 from ..families import family_of
@@ -747,6 +748,21 @@ def gpu_rentals(
         q=q, gpu=gpu, category=category, max_price=max_price,
         eu=eu, on_demand=on_demand, priced_only=priced_only, sort=sort,
     )
+
+
+_gpu_refresh_lock = asyncio.Lock()
+
+
+@app.post("/api/v1/gpu/refresh")
+async def gpu_refresh() -> dict[str, Any]:
+    """Fetch live GPU prices (Shadeform API, configured scrapes, ...) and update the cache."""
+    if _gpu_refresh_lock.locked():
+        raise HTTPException(status_code=409, detail="a GPU refresh is already running")
+    async with _gpu_refresh_lock:
+        try:
+            return await gpu_live.refresh()
+        except Exception as exc:  # noqa: BLE001 — surface as a clean API error
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @app.get("/api/v1/leaderboard")
