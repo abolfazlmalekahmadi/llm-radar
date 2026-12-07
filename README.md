@@ -1,4 +1,4 @@
-# LLM Radar — ایستگاه فرماندهی زندهٔ دنیای LLM
+# LLM Radar
 
 A live mission-control for the LLM world: it continuously crawls the key LLM
 sources, announces new models with an urgent alert (sound + visual + Telegram),
