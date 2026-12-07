@@ -596,11 +596,16 @@ class ChatModelsIn(BaseModel):
 
 @app.get("/api/v1/chat/config")
 def chat_config() -> dict[str, Any]:
-    """Default endpoint/model for the advisor (the key itself is never returned)."""
+    """Whether the server has a default advisor endpoint.
+
+    The endpoint URL, model id and key are intentionally never returned: they may point at
+    private infrastructure. Callers only learn *that* a default exists and use it implicitly.
+    """
     s = get_settings()
-    key = s.chat_api_key or ""
-    hint = f"{key[:6]}…{key[-4:]}" if len(key) > 12 else ("set" if key else "")
-    return {"base_url": s.chat_base_url, "model": s.chat_model, "has_key": bool(key), "key_hint": hint}
+    return {
+        "has_default": bool(s.chat_base_url and s.chat_model),
+        "has_key": bool(s.chat_api_key),
+    }
 
 
 @app.post("/api/v1/chat/models")

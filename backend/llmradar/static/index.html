@@ -1019,11 +1019,9 @@ async function chatLoadDefaults(){
   const st=chatState();
   if(!st.defaults){try{st.defaults=await (await fetch('/api/v1/chat/config')).json();}catch(e){st.defaults={};}}
   const d=st.defaults||{},cfg=chatCfgLocal();
-  const baseEl=$('#chat-base'),modelEl=$('#chat-model');
-  if(baseEl&&!baseEl.value)baseEl.placeholder=d.base_url||'http://host:port/v1';
-  if(modelEl&&!modelEl.value)modelEl.placeholder=d.model||'provider/model';
-  const note=$('#chat-save-note');if(note)note.textContent=d.has_key?('server default key '+d.key_hint):'no default key — set one above';
-  const status=$('#chat-status');if(status)status.textContent=(cfg.base_url||cfg.model)?'custom endpoint':('default · '+(d.model||''));
+  const note=$('#chat-save-note');
+  if(note)note.textContent=d.has_default?(d.has_key?'a server default is configured — leave the fields empty to use it':'a server default is configured, but no key — set one above'):'no server default — enter your endpoint above';
+  const status=$('#chat-status');if(status)status.textContent=(cfg.base_url||cfg.model)?'custom endpoint':(d.has_default?'using server default':'no endpoint set — open ⚙ Settings');
 }
 async function chatLoadModels(){
   const note=$('#chat-save-note');if(note)note.textContent='loading…';
@@ -1039,7 +1037,7 @@ async function chatLoadModels(){
 function chatSaveCfg(){
   const o={base_url:$('#chat-base').value.trim(),api_key:$('#chat-key').value.trim(),model:$('#chat-model').value.trim()};
   chatCfgSet(o);
-  const status=$('#chat-status');if(status)status.textContent=(o.base_url||o.model)?'custom endpoint':'default endpoint';
+  const status=$('#chat-status');if(status)status.textContent=(o.base_url||o.model)?'custom endpoint':'using server default';
   const note=$('#chat-save-note');if(note)note.textContent='saved ✓';
 }
 async function chatSend(){

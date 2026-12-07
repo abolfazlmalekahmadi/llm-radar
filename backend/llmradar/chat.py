@@ -489,8 +489,12 @@ def run_chat(
     base_url = (cfg.get("base_url") or s.chat_base_url).rstrip("/")
     api_key = cfg.get("api_key") or s.chat_api_key
     model = cfg.get("model") or s.chat_model
+    if not base_url:
+        raise ChatError("no model endpoint configured — open ⚙ Settings and enter a base URL")
     if not api_key:
         raise ChatError("no API key configured — open ⚙ Settings and paste one")
+    if not model:
+        raise ChatError("no model configured — open ⚙ Settings and pick one")
 
     rows = _catalogue(session)
     extra = f"\nRecent early signals (not yet on the board): {signals}" if signals else ""
@@ -543,6 +547,8 @@ def list_endpoint_models(config: dict[str, Any] | None = None) -> list[str]:
     s = get_settings()
     cfg = config or {}
     base_url = (cfg.get("base_url") or s.chat_base_url).rstrip("/")
+    if not base_url:
+        raise ChatError("no model endpoint configured — open ⚙ Settings and enter a base URL")
     api_key = cfg.get("api_key") or s.chat_api_key
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     with httpx.Client(timeout=s.chat_timeout) as client:
