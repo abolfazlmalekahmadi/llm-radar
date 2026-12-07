@@ -31,3 +31,10 @@ web/dist/
 .DS_Store
 .idea/
 .vscode/
+
+# SQLite WAL/SHM journals (the *.db rule misses these)
+*.db-shm
+*.db-wal
+
+# OpenChamber session artifacts (screenshots, plans)
+.openchamber/
