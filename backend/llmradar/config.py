@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     # docker-compose sets a PostgreSQL URL for the real thing.
     database_url: str = f"sqlite:///{REPO_ROOT / 'llmradar.db'}"
     sources_file: Path = REPO_ROOT / "sources.yaml"
+    gpu_catalog_file: Path = REPO_ROOT / "gpu_catalog.yaml"
 
     # Crawling
     user_agent: str = "LLMRadar/0.1 (+https://example.com/llm-radar; contact: ops@example.com)"

@@ -17,6 +17,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import chat as advisor
+from .. import gpu as gpu_catalog
 from ..config import get_settings
 from ..db import get_db, get_sessionmaker
 from ..families import family_of
@@ -725,6 +726,27 @@ def list_sources(session: Session = Depends(get_db)) -> dict[str, Any]:
             for s in rows
         ],
     }
+
+
+@app.get("/api/v1/gpu")
+def gpu_rentals(
+    q: str | None = Query(None, description="free-text over provider/GPU/region/notes"),
+    gpu: str | None = Query(None, description="GPU name substring, e.g. H100"),
+    category: str | None = Query(None),
+    max_price: float | None = Query(None, ge=0, description="max $/GPU-hour"),
+    eu: bool | None = Query(None, description="only EU-domiciled providers"),
+    on_demand: bool | None = Query(None, description="only rentable right now"),
+    priced_only: bool = Query(False),
+    sort: str = Query("price", pattern="^(price|gpu|provider|vram|flops)$"),
+) -> dict[str, Any]:
+    """GPU rental offers (H100/H200/B200 family) with specs, hourly price and sources.
+
+    A curated, source-linked snapshot — see ``gpu_catalog.yaml``. Not crawled live.
+    """
+    return gpu_catalog.list_offers(
+        q=q, gpu=gpu, category=category, max_price=max_price,
+        eu=eu, on_demand=on_demand, priced_only=priced_only, sort=sort,
+    )
 
 
 @app.get("/api/v1/leaderboard")

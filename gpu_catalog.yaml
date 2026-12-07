@@ -1,0 +1,390 @@
+# GPU rental catalogue for LLM Radar's "GPU rent" tab.
+#
+# This is a CURATED snapshot of public list prices for renting datacentre GPUs
+# (H100/H200/B200 family). Each offer cites the provider's own page. Marketplace
+# prices (Vast.ai, Spheron) move with supply and are flagged as volatile.
+#
+# All figures are approximate on-demand list prices in USD, per GPU per hour,
+# unless noted. FLOPS are dense BF16 tensor-core throughput (NVIDIA datasheets).
+# When in doubt, the provider's page is the source of truth.
+as_of: "2026-12-07"
+disclaimer: >-
+  Curated public list prices (approx.). Commitment/reserved plans are cheaper and
+  marketplace rates fluctuate. Always confirm the current price on the provider page.
+
+# Reference specs (per single GPU). flops_bf16 = dense BF16 tensor TFLOPS.
+gpus:
+  H100 SXM:
+    vendor: NVIDIA
+    arch: Hopper
+    vram_gb: 80
+    flops_bf16: 989
+    mem_bw_gb_s: 3350
+  H100 PCIe:
+    vendor: NVIDIA
+    arch: Hopper
+    vram_gb: 80
+    flops_bf16: 756
+    mem_bw_gb_s: 2039
+  H200 SXM:
+    vendor: NVIDIA
+    arch: Hopper
+    vram_gb: 141
+    flops_bf16: 989
+    mem_bw_gb_s: 4800
+  B200:
+    vendor: NVIDIA
+    arch: Blackwell
+    vram_gb: 180
+    flops_bf16: 2250
+    mem_bw_gb_s: 8000
+  A100 80GB:
+    vendor: NVIDIA
+    arch: Ampere
+    vram_gb: 80
+    flops_bf16: 312
+    mem_bw_gb_s: 2039
+  L40S:
+    vendor: NVIDIA
+    arch: Ada Lovelace
+    vram_gb: 48
+    flops_bf16: 362
+    mem_bw_gb_s: 864
+  L4:
+    vendor: NVIDIA
+    arch: Ada Lovelace
+    vram_gb: 24
+    flops_bf16: 121
+    mem_bw_gb_s: 300
+
+offers:
+  # --- Major cloud providers (hyperscalers) -------------------------------
+  - provider: AWS EC2
+    category: Hyperscaler
+    gpu: H100 SXM
+    gpus_per_node: 8
+    price_per_node_hour: 55.04
+    rental_model: On-demand · Reserved · Spot (Capacity Blocks)
+    regions: US, Asia, EU
+    eu: true
+    source_url: https://aws.amazon.com/ec2/instance-types/p5/
+    notes: "p5.48xlarge 8×H100 (640 GB HBM3); ~$41.53/hr with a capacity commitment"
+  - provider: AWS EC2
+    category: Hyperscaler
+    gpu: H200 SXM
+    gpus_per_node: 8
+    rental_model: Capacity Blocks (reservation)
+    regions: US, Asia
+    on_demand: false
+    source_url: https://aws.amazon.com/ec2/instance-types/p5/
+    notes: "P5e/P5en 8×H200; no public on-demand list price"
+  - provider: Google Cloud
+    category: Hyperscaler
+    gpu: H100 SXM
+    gpus_per_node: 8
+    price_per_node_hour: 93.40
+    rental_model: On-demand · Spot · Committed Use
+    regions: Global
+    eu: true
+    source_url: https://cloud.google.com/compute/docs/gpus
+    notes: "A3 Mega 8×H100; a3-highgpu-8g ≈$38.86/hr on a 3-yr commitment"
+  - provider: Google Cloud
+    category: Hyperscaler
+    gpu: H200 SXM
+    gpus_per_node: 8
+    rental_model: Reservation only
+    regions: Global
+    on_demand: false
+    source_url: https://cloud.google.com/compute/docs/gpus
+    notes: "A3 Ultra 8×H200 (1128 GB); reservation-only, no list price"
+  - provider: Microsoft Azure
+    category: Hyperscaler
+    gpu: H100 SXM
+    gpus_per_node: 8
+    price_per_node_hour: 98.32
+    rental_model: Pay-as-you-go · Reserved · Spot
+    regions: Global
+    eu: true
+    source_url: https://learn.microsoft.com/azure/virtual-machines/nd-h100-v5
+    notes: "ND H100 v5; Spot ≈18% of PAYG; no H200 offering yet"
+  - provider: Oracle Cloud
+    category: Hyperscaler
+    gpu: H100 SXM
+    gpus_per_node: 8
+    price_per_gpu_hour: 10.00
+    rental_model: Bare-metal on-demand · monthly
+    regions: Global
+    eu: true
+    source_url: https://www.oracle.com/cloud/compute/gpu/
+    notes: "BM.GPU.H100.8; preemptible ≈$5.00/GPU-hr"
+  - provider: Oracle Cloud
+    category: Hyperscaler
+    gpu: H200 SXM
+    gpus_per_node: 8
+    rental_model: Bare-metal
+    regions: Global
+    source_url: https://www.oracle.com/cloud/compute/gpu/
+    notes: "BM.GPU.H200.8; price not published"
+  - provider: IBM Cloud
+    category: Hyperscaler
+    gpu: H100 SXM
+    gpus_per_node: 8
+    rental_model: Hourly · serverless GPU fleets
+    regions: Global
+    source_url: https://www.ibm.com/cloud/nvidia-gpus
+    notes: "8×H100 VPC instance; price via sales"
+  - provider: IBM Cloud
+    category: Hyperscaler
+    gpu: H200 SXM
+    gpus_per_node: 8
+    rental_model: Hourly · serverless GPU fleets
+    regions: Global
+    source_url: https://www.ibm.com/cloud/nvidia-gpus
+    notes: "8×H200 VPC instance; price via sales"
+
+  # --- GPU-specialist clouds (neoclouds) ----------------------------------
+  - provider: Vultr Cloud GPU
+    category: Neocloud
+    gpu: H100 SXM
+    gpus_per_node: 8
+    price_per_gpu_hour: 4.45
+    rental_model: Pay-as-you-go
+    regions: 33+ regions
+    eu: true
+    source_url: https://www.vultr.com/cloud-gpu/
+    notes: "8×H100 NVLink; from $4.45/GPU-hr"
+  - provider: CoreWeave
+    category: Neocloud
+    gpu: H100 SXM
+    gpus_per_node: 8
+    price_per_node_hour: 49.24
+    rental_model: On-demand · Spot · Reserved
+    regions: US, EU
+    eu: true
+    source_url: https://www.coreweave.com/
+    notes: "8×H100 HGX; Spot 8×H100 ≈$19.71/hr"
+  - provider: CoreWeave
+    category: Neocloud
+    gpu: H200 SXM
+    gpus_per_node: 8
+    rental_model: On-demand · Reserved
+    regions: US, EU
+    eu: true
+    source_url: https://www.coreweave.com/
+    notes: "H200 / GB200 NVL72 nodes"
+  - provider: Lambda
+    category: Neocloud
+    gpu: H100 SXM
+    gpus_per_node: 8
+    price_per_gpu_hour: 4.59
+    rental_model: On-demand (per-second) · Reserved
+    regions: US, EU
+    eu: true
+    source_url: https://lambda.ai/
+    notes: "8×H100 SXM6"
+  - provider: Lambda
+    category: Neocloud
+    gpu: H100 PCIe
+    gpus_per_node: 8
+    price_per_gpu_hour: 3.29
+    rental_model: On-demand (per-second) · Reserved
+    regions: US
+    source_url: https://lambda.ai/
+    notes: "8×H100 PCIe"
+  - provider: Lambda
+    category: Neocloud
+    gpu: B200
+    gpus_per_node: 32
+    price_per_gpu_hour: 7.69
+    rental_model: On-demand · Reserved clusters
+    regions: US, EU
+    eu: true
+    source_url: https://lambda.ai/
+    notes: "B200 cluster (32×)"
+  - provider: Hyperstack
+    category: Neocloud
+    gpu: H100 SXM
+    price_per_gpu_hour: 2.20
+    rental_model: Pay-as-you-go · burstable · reserved
+    regions: EU, US
+    eu: true
+    verified: false
+    source_url: https://www.hyperstack.ai/
+    notes: "price not public; ~$2.20 H100 reported 2024"
+  - provider: Thunder Compute
+    category: Neocloud
+    gpu: H100 SXM
+    price_per_gpu_hour: 44.40
+    price_note: "$0.74/min"
+    rental_model: Per-minute SaaS containers
+    regions: US, EU
+    source_url: https://www.thundercompute.io/
+    notes: "virtualized HPC GPU containers (16 GB slice)"
+  - provider: Thunder Compute
+    category: Neocloud
+    gpu: A100 80GB
+    price_per_gpu_hour: 23.40
+    price_note: "$0.39/min"
+    rental_model: Per-minute SaaS containers
+    regions: US, EU
+    source_url: https://www.thundercompute.io/
+    notes: "virtualized HPC GPU containers"
+  - provider: Genesis Cloud
+    category: Neocloud
+    gpu: H100 SXM
+    rental_model: On-demand (per-second)
+    regions: Norway, Germany
+    eu: true
+    verified: false
+    source_url: https://www.genesiscloud.com/
+    notes: "~€7–10/GPU-hr (1×H100 block); no spot; Nordic DC"
+
+  # --- Marketplaces -------------------------------------------------------
+  - provider: Runpod
+    category: Marketplace
+    gpu: H100 PCIe
+    price_per_gpu_hour: 2.89
+    rental_model: On-demand pods (per-second)
+    regions: US, EU
+    eu: true
+    source_url: https://www.runpod.io/
+    notes: "no spot; Secure vs Community tiers"
+  - provider: Runpod
+    category: Marketplace
+    gpu: H100 SXM
+    price_per_gpu_hour: 4.39
+    rental_model: On-demand pods (per-second)
+    regions: US, EU
+    eu: true
+    source_url: https://www.runpod.io/
+    notes: "Secure Cloud"
+  - provider: Runpod
+    category: Marketplace
+    gpu: H200 SXM
+    price_per_gpu_hour: 5.29
+    rental_model: On-demand pods (per-second)
+    regions: US, EU
+    eu: true
+    source_url: https://www.runpod.io/
+    notes: "Secure Cloud"
+  - provider: Vast.ai
+    category: Marketplace
+    gpu: H100 SXM
+    price_per_gpu_hour: 3.33
+    price_low: 1.92
+    price_note: "from ~$1.92 · median ~$3.33"
+    rental_model: On-demand · Interruptible · Reserved
+    regions: 40+ datacentres
+    source_url: https://vast.ai/
+    notes: "market-driven; volatile; interruptible instances can be reclaimed"
+  - provider: Spheron
+    category: Marketplace
+    gpu: H100 SXM
+    price_per_gpu_hour: 2.86
+    rental_model: On-demand · Spot · Reserved
+    regions: Global (EU nodes)
+    eu: true
+    source_url: https://www.spheron.network/
+    notes: "aggregator, up to 50% off spot/precommit; EU-sovereign placement"
+
+  # --- Bare-metal / dedicated EU hosts ------------------------------------
+  - provider: OVHcloud
+    category: Bare-metal
+    gpu: H100 SXM
+    price_per_gpu_hour: 2.99
+    rental_model: Hourly · monthly
+    regions: France, Germany
+    eu: true
+    source_url: https://www.ovhcloud.com/en/public-cloud/gpu/h100/
+    notes: "h100-380 1×H100; 4×H100 $11.97/hr ($2.99/GPU)"
+  - provider: OVHcloud
+    category: Bare-metal
+    gpu: H200 SXM
+    gpus_per_node: 8
+    price_per_node_hour: 49.56
+    rental_model: Hourly · monthly
+    regions: France, Germany
+    eu: true
+    source_url: https://www.ovhcloud.com/en/public-cloud/gpu/h100/
+    notes: "h200-1920 8×H200"
+  - provider: Seeweb
+    category: Bare-metal
+    gpu: H100 SXM
+    price_per_gpu_hour: 2.05
+    rental_model: On-demand · Spot · 3/6/12-mo reserved
+    regions: Italy, Switzerland, Bulgaria
+    eu: true
+    source_url: https://www.seeweb.it/
+    notes: "SLA-backed uptime"
+  - provider: Seeweb
+    category: Bare-metal
+    gpu: H200 SXM
+    price_per_gpu_hour: 2.81
+    rental_model: On-demand · Spot · reserved
+    regions: Italy, Switzerland, Bulgaria
+    eu: true
+    source_url: https://www.seeweb.it/
+    notes: "SLA-backed uptime"
+  - provider: Hetzner Cloud
+    category: Bare-metal
+    gpu: H100 SXM
+    price_per_gpu_hour: 2.80
+    rental_model: Hourly · monthly
+    regions: Germany (Nürnberg, Falkenstein)
+    eu: true
+    source_url: https://www.hetzner.com/cloud
+    notes: "CCX GPU; A100 also available; no H200; EU legal entity"
+  - provider: Hetzner Cloud
+    category: Bare-metal
+    gpu: A100 80GB
+    rental_model: Hourly · monthly
+    regions: Germany
+    eu: true
+    source_url: https://www.hetzner.com/cloud
+    notes: "8×A100 option; price not listed here"
+  - provider: Scaleway
+    category: Bare-metal
+    gpu: L40S
+    price_per_gpu_hour: 0.79
+    price_note: "€0.79/hr 1×48GB · €6.30/hr 8×L40S"
+    rental_model: On-demand hourly
+    regions: France, Netherlands
+    eu: true
+    source_url: https://www.scaleway.com/en/gpu/
+    notes: "H100 80GB planned (shapes listed, no price)"
+  - provider: Scaleway
+    category: Bare-metal
+    gpu: L4
+    rental_model: On-demand hourly
+    regions: France, Netherlands
+    eu: true
+    source_url: https://www.scaleway.com/en/gpu/
+    notes: "L4 24 GB instances"
+  - provider: Gcore
+    category: Bare-metal
+    gpu: H100 SXM
+    price_per_gpu_hour: 3.10
+    rental_model: Pay-as-you-go
+    regions: Luxembourg, Frankfurt
+    eu: true
+    source_url: https://gcore.com/cloud
+    notes: "EU-incorporated (Luxembourg)"
+  - provider: Vultr Bare Metal
+    category: Bare-metal
+    gpu: H100 SXM
+    gpus_per_node: 8
+    price_per_gpu_hour: 4.45
+    rental_model: Hourly · monthly prepaid
+    regions: Global
+    eu: true
+    source_url: https://www.vultr.com/products/bare-metal/
+    notes: "up to 8×H100 NVL; guaranteed capacity"
+  - provider: HPC-AI Cloud
+    category: Bare-metal
+    gpu: B200
+    gpus_per_node: 32
+    price_per_gpu_hour: 7.50
+    rental_model: On-demand (per-minute)
+    regions: Singapore, Tokyo
+    source_url: https://www.hpc-ai.com/
+    notes: "B200 (Blackwell) 32× nodes; also fine-tuning services"

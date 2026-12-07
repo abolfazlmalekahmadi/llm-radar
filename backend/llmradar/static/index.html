@@ -223,6 +223,19 @@ td.num{font-family:var(--mono)}
 .pill.free{color:var(--green);border-color:rgba(52,211,153,.4)}.pill.ow{color:var(--violet);border-color:rgba(168,85,247,.4)}
 .pill.rank{color:var(--gold);border-color:rgba(245,215,80,.5)}
 .srcgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.gstats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.gcard{border:1px solid var(--border);border-radius:10px;padding:9px 11px;background:var(--panel)}
+.gcard span{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.3px}
+.gcard b{display:block;font:700 18px var(--mono);color:var(--cyan);margin-top:2px}
+.gcard i{color:var(--muted);font-size:11px;font-style:normal}
+.gbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.gbar select{background:var(--panel);border:1px solid var(--border);color:var(--txt);border-radius:9px;padding:7px 10px;font:12px Inter;cursor:pointer}
+.gchk{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);cursor:pointer;white-space:nowrap}
+.gref{margin-top:16px;color:var(--muted);font-size:12px}
+.gref summary{cursor:pointer;margin-bottom:8px}
+td.price{color:var(--green);font-weight:700}
+.muted{color:var(--muted)}
+.pill.amber{color:var(--amber);border-color:rgba(245,158,11,.4)}
 .src{border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--panel)}
 .src .h{display:flex;align-items:center;gap:7px;font-weight:600}
 .src .h i{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
@@ -282,6 +295,7 @@ td.num{font-family:var(--mono)}
         <button class="tab" data-v="leaderboard">Leaderboard</button>
         <button class="tab" data-v="news">News</button>
         <button class="tab" data-v="sources">Sources</button>
+        <button class="tab" data-v="gpu">🖥️ GPU rent</button>
       </div>
       <div class="modes" id="modes">
         <button class="mode active" data-m="tiers">Tiers</button>
@@ -297,6 +311,7 @@ td.num{font-family:var(--mono)}
       <div class="panel hidden" id="leaderboard"></div>
       <div class="panel hidden" id="news"></div>
       <div class="panel hidden" id="sources"></div>
+      <div class="panel hidden" id="gpu"></div>
       <div class="panel hidden" id="chat">
         <div class="chatwrap">
           <div class="chat-bar">
@@ -410,11 +425,12 @@ td.num{font-family:var(--mono)}
 
 <script>
 const $=s=>document.querySelector(s), cv=$('#cv'), ctx=cv.getContext('2d'), TAU=Math.PI*2;
-const S={models:[],lb:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[],wn:null,view:'radar',radarMode:'tiers',windowHours:168,notableOnly:true,sound:false,blips:[],hits:{},feedFilter:'impt',galaxyFocus:null,galaxyBlobs:[],featured:null,featHist:[],lastMove:0,noticed:false,upcoming:[],scout:[],nmEvents:[],tf:{lab:'all',type:'all',sort:'released',dir:-1,fresh:false}};
+const S={models:[],lb:[],eventsImpt:[],eventsAll:[],ticker:[],sources:[],news:[],wn:null,view:'radar',radarMode:'tiers',windowHours:168,notableOnly:true,sound:false,blips:[],hits:{},feedFilter:'impt',galaxyFocus:null,galaxyBlobs:[],featured:null,featHist:[],lastMove:0,noticed:false,upcoming:[],scout:[],nmEvents:[],gpu:null,gpuFilter:null,tf:{lab:'all',type:'all',sort:'released',dir:-1,fresh:false}};
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt=n=>n==null?'–':(n>=1000?n.toLocaleString('en-US'):n);
 const fmtParams=p=>{if(!p)return '';const b=p/1e9;return b>=1000?((b/1000).toFixed(b%1000?1:0)+'T'):(Math.round(b)+'B');};
 const money=n=>n==null?'–':'$'+(n<0.01?n.toPrecision(2):+n.toFixed(4));
+const gpuMoney=n=>n==null?'–':'$'+(+n).toFixed(2);
 const ago=iso=>{if(!iso)return'';const d=(Date.now()-new Date(utcify(iso)).getTime())/1000;
   if(isNaN(d))return'';if(d<60)return'just now';if(d<3600)return Math.floor(d/60)+'m ago';if(d<86400)return Math.floor(d/3600)+'h ago';return Math.floor(d/86400)+'d ago';};
 const utcify=s=>{const t=String(s);return(/^\d{4}-\d{2}-\d{2}T/.test(t)&&!/[zZ]|[+-]\d\d:?\d\d$/.test(t))?t+'Z':t;};
@@ -948,6 +964,89 @@ function renderNews(){
     ${n.summary?`<div class="s">${esc(n.summary)}</div>`:''}<div class="m">via ${esc(SOURCE_LABEL[n.source_id]||n.source_id)} · ${esc(n.category)} · ${ago(n.published_at||n.first_seen_at)}</div></div>`).join('')}</div>`;
 }
 
+/* ---------- GPU rent (curated rental catalogue) ---------- */
+function gpuFilt(){if(!S.gpuFilter)S.gpuFilter={q:'',gpu:'',cat:'',eu:false,od:false,max:'',sort:'price'};return S.gpuFilter;}
+async function openGpu(){if(!S.gpu){renderGpu();S.gpu=await j('/api/v1/gpu');}renderGpu();}
+function gpuRows(rows,f){return rows.map(o=>{
+  const tags=[o.eu?'<span class="pill ow">EU</span>':'',!o.on_demand?'<span class="pill new">reservation</span>':'',
+    o.volatile?'<span class="pill amber">volatile</span>':'',o.verified===false?'<span class="pill">unverified</span>':''].join('');
+  return `<tr>
+    <td><b>${esc(o.provider)}</b> ${tags}</td>
+    <td>${esc(o.gpu)}</td>
+    <td class="num">${o.vram_gb?o.vram_gb+' GB':'–'}</td>
+    <td class="num">${o.flops_bf16?o.flops_bf16+' TF':'–'}</td>
+    <td class="num price">${o.price_per_gpu_hour==null?'<span class="muted">–</span>':gpuMoney(o.price_per_gpu_hour)}${o.price_note?`<div class="muted" style="font-size:10px">${esc(o.price_note)}</div>`:''}</td>
+    <td class="num">${o.price_per_node_hour==null?'–':gpuMoney(o.price_per_node_hour)}</td>
+    <td class="num">${o.gpus_per_node?('×'+o.gpus_per_node):'×1'}</td>
+    <td class="muted" style="font-size:11px">${esc(o.rental_model||'')}</td>
+    <td class="muted" style="font-size:11px">${esc(o.regions||'')}</td>
+    <td>${o.source_url?`<a href="${esc(o.source_url)}" target="_blank" rel="noopener">↗</a>`:''}</td></tr>`;}).join('')||'<tr><td colspan="10" class="empty">no offers match these filters</td></tr>';}
+function applyGpu(){
+  const g=S.gpu;if(!g)return;const f=gpuFilt();
+  let rows=(g.offers||[]).slice();
+  if(f.gpu)rows=rows.filter(o=>(o.gpu||'').toLowerCase().includes(f.gpu.toLowerCase()));
+  if(f.cat)rows=rows.filter(o=>o.category===f.cat);
+  if(f.eu)rows=rows.filter(o=>o.eu);
+  if(f.od)rows=rows.filter(o=>o.on_demand);
+  if(f.max!==''&&f.max!=null&&!isNaN(+f.max))rows=rows.filter(o=>o.price_per_gpu_hour!=null&&o.price_per_gpu_hour<=+f.max);
+  if(f.q)rows=rows.filter(o=>((o.provider+' '+(o.gpu||'')+' '+(o.regions||'')+' '+(o.notes||''))).toLowerCase().includes(f.q.toLowerCase()));
+  const cmp={price:(a,b)=>((a.price_per_gpu_hour??1e9)-(b.price_per_gpu_hour??1e9)),
+    gpu:(a,b)=>(a.gpu||'').localeCompare(b.gpu||'')||((a.price_per_gpu_hour??1e9)-(b.price_per_gpu_hour??1e9)),
+    provider:(a,b)=>(a.provider||'').localeCompare(b.provider||''),
+    vram:(a,b)=>((b.vram_gb??0)-(a.vram_gb??0)),flops:(a,b)=>((b.flops_bf16??0)-(a.flops_bf16??0))}[f.sort];
+  rows.sort(cmp);
+  const tb=$('#gpu-tbody');if(tb)tb.innerHTML=gpuRows(rows,f);
+  const c=$('#gpu-count');if(c)c.textContent=rows.length+' of '+(g.offers||[]).length+' offers';
+}
+function renderGpu(){
+  const box=$('#gpu');
+  if(!S.gpu){box.innerHTML='<div class="empty">Loading GPU rental catalogue…</div>';return;}
+  const g=S.gpu,st=g.stats||{},f=gpuFilt();
+  const card=(label,val,sub)=>`<div class="gcard"><span>${label}</span><b>${val}</b>${sub?`<i>${esc(sub)}</i>`:''}</div>`;
+  const ch=st.cheapest_h100,ch2=st.cheapest_h200,chb=st.cheapest_b200;
+  const stats=`<div class="gstats">
+    ${card('cheapest H100',ch?gpuMoney(ch.price_per_gpu_hour):'–',ch?ch.provider:'no priced offer')}
+    ${card('cheapest H200',ch2?gpuMoney(ch2.price_per_gpu_hour):'–',ch2?ch2.provider:'no priced offer')}
+    ${card('cheapest B200',chb?gpuMoney(chb.price_per_gpu_hour):'–',chb?chb.provider:'no priced offer')}
+    ${card('providers',(g.providers||[]).length,(g.offers||[]).length+' offers')}
+    ${card('on-demand',st.on_demand||0,'rentable now')}
+    ${card('EU-domiciled',st.eu||0,'no US jurisdiction')}</div>`;
+  const gpuOpts=(g.gpu_types||[]).map(t=>`<option value="${esc(t)}" ${f.gpu===t?'selected':''}>${esc(t)}</option>`).join('');
+  const catOpts=(g.categories||[]).map(t=>`<option value="${esc(t)}" ${f.cat===t?'selected':''}>${esc(t)}</option>`).join('');
+  const bar=`<div class="gbar">
+    <input class="search" id="gpu-q" placeholder="search provider / region / GPU…" value="${esc(f.q)}">
+    <select id="gpu-gpu"><option value="">all GPUs</option>${gpuOpts}</select>
+    <select id="gpu-cat"><option value="">all types</option>${catOpts}</select>
+    <input class="search" id="gpu-max" style="max-width:110px" placeholder="max $/hr" value="${esc(f.max)}">
+    <label class="gchk"><input type="checkbox" id="gpu-eu" ${f.eu?'checked':''}> EU only</label>
+    <label class="gchk"><input type="checkbox" id="gpu-od" ${f.od?'checked':''}> on-demand</label>
+    <span class="spacer"></span><span class="chat-tools" id="gpu-count"></span>
+    <select id="gpu-sort" title="sort">
+      <option value="price" ${f.sort==='price'?'selected':''}>sort: $/GPU·hr</option>
+      <option value="gpu" ${f.sort==='gpu'?'selected':''}>sort: GPU</option>
+      <option value="provider" ${f.sort==='provider'?'selected':''}>sort: provider</option>
+      <option value="vram" ${f.sort==='vram'?'selected':''}>sort: VRAM</option>
+      <option value="flops" ${f.sort==='flops'?'selected':''}>sort: FLOPS</option></select></div>`;
+  const specRows=Object.entries(g.gpus||{}).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v.arch||'')}</td><td class="num">${v.vram_gb} GB</td><td class="num">${v.flops_bf16} TF</td><td class="num">${v.mem_bw_gb_s||'–'} GB/s</td></tr>`).join('');
+  box.innerHTML=`
+    <div class="muted" style="font-size:12px;margin-bottom:10px">Rentable cloud GPUs — type, VRAM, BF16 FLOPS and hourly price, each row linked to its provider page.
+      Snapshot <b style="color:var(--txt)">${esc(g.as_of||'')}</b>. ${esc(g.disclaimer||'')}</div>
+    ${stats}${bar}
+    <table><thead><tr><th>Provider</th><th>GPU</th><th>VRAM</th><th>FLOPS (BF16)</th><th>$/GPU·hr</th><th>$/node·hr</th><th>node</th><th>rental model</th><th>region</th><th>src</th></tr></thead>
+      <tbody id="gpu-tbody"></tbody></table>
+    <details class="gref"><summary>GPU reference specs (per GPU · dense BF16 tensor)</summary>
+      <table><thead><tr><th>GPU</th><th>arch</th><th>VRAM</th><th>FLOPS</th><th>mem BW</th></tr></thead><tbody>${specRows}</tbody></table></details>`;
+  const set=(k,val)=>{f[k]=val;applyGpu();};
+  $('#gpu-q').addEventListener('input',e=>set('q',e.target.value));
+  $('#gpu-gpu').addEventListener('change',e=>set('gpu',e.target.value));
+  $('#gpu-cat').addEventListener('change',e=>set('cat',e.target.value));
+  $('#gpu-max').addEventListener('input',e=>set('max',e.target.value));
+  $('#gpu-eu').addEventListener('change',e=>set('eu',e.target.checked));
+  $('#gpu-od').addEventListener('change',e=>set('od',e.target.checked));
+  $('#gpu-sort').addEventListener('change',e=>set('sort',e.target.value));
+  applyGpu();
+}
+
 /* ---------- Radar Advisor (agentic chat) ---------- */
 const CHAT_LS='llmradar.chat.cfg';
 const CHAT_CHIPS=[
@@ -1223,9 +1322,9 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{document.querySelect
   if(S.view==='galaxy')S.galaxyFocus=null;
   $('#cwrap').classList.toggle('hidden',!['radar','galaxy'].includes(S.view));
   $('#modes').classList.toggle('hidden',S.view!=='radar');$('#winbar').classList.toggle('hidden',S.view!=='radar');
-  ['tracker','leaderboard','news','sources','chat'].forEach(p=>$('#'+p).classList.toggle('hidden',S.view!==p));
+  ['tracker','leaderboard','news','sources','gpu','chat'].forEach(p=>$('#'+p).classList.toggle('hidden',S.view!==p));
   if(S.view==='radar'||S.view==='galaxy')sizeCanvas();
-  if(S.view==='tracker')renderTracker();if(S.view==='leaderboard')renderLeaderboard();if(S.view==='news')renderNews();if(S.view==='chat')chatInit();
+  if(S.view==='tracker')renderTracker();if(S.view==='leaderboard')renderLeaderboard();if(S.view==='news')renderNews();if(S.view==='gpu')openGpu();if(S.view==='chat')chatInit();
   renderLegend();applyHint();});
 $('#gback').onclick=()=>{S.galaxyFocus=null;applyHint();};
 document.querySelectorAll('.mode').forEach(m=>m.onclick=()=>{document.querySelectorAll('.mode').forEach(x=>x.classList.remove('active'));m.classList.add('active');S.radarMode=m.dataset.m;renderLegend();applyHint();});
@@ -1267,7 +1366,7 @@ sizeCanvas();loadAll();connect();applyHint();requestAnimationFrame(loop);setInte
   if(gq&&GALAXIES.some(g=>g.id===gq)){S.view='galaxy';S.galaxyFocus=gq;
     document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.v==='galaxy'));
     $('#cwrap').classList.remove('hidden');$('#modes').classList.add('hidden');$('#winbar').classList.add('hidden');
-    ['tracker','leaderboard','news','sources','chat'].forEach(p=>$('#'+p).classList.add('hidden'));
+    ['tracker','leaderboard','news','sources','gpu','chat'].forEach(p=>$('#'+p).classList.add('hidden'));
     sizeCanvas();renderLegend();applyHint();}})();
 (function(){const q=new URLSearchParams(location.search);const w=q.get('watch'),c=q.get('c'),wd=q.get('wd'),mo=q.get('m'),wdays=q.get('wdays'),ow=q.get('ow');
   if(w)watchSet(w);
@@ -1277,6 +1376,7 @@ sizeCanvas();loadAll();connect();applyHint();requestAnimationFrame(loop);setInte
   if(w||c){const b=document.querySelector('.tab[data-v=chat]');if(b)b.click();
     if(c){const inp=$('#chat-input');if(inp){inp.value=c;chatSend();}}}
   if(mo){const open=()=>{(S.models||[]).some(x=>x.id===mo)?openModel(mo):setTimeout(open,400);};setTimeout(open,700);}
+  const vw=q.get('view');if(vw){const b=document.querySelector('.tab[data-v='+vw+']');if(b)b.click();}
 })();
 </script>
 </body>
