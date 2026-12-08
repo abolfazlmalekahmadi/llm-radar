@@ -14,7 +14,9 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_prefix="LLMRADAR_",
-        env_file=".env",
+        # The project's .env lives at the repo root (docker-compose reads it too), so read
+        # it regardless of the working directory; a cwd .env still overrides it if present.
+        env_file=[str(REPO_ROOT / ".env"), ".env"],
         env_file_encoding="utf-8",
         extra="ignore",
     )
