@@ -326,6 +326,50 @@ def list_models(
     return {"total": total, "count": len(rows), "items": [serialize_model(m) for m in rows]}
 
 
+def signal_models(session: Session, days: int = 120, limit: int = 40) -> list[dict[str, Any]]:
+    """NEW_MODEL signals that are not in the catalogue yet, shaped like radar items.
+
+    The radars plot catalogue rows only, so a model that exists just as a leaderboard or
+    Hugging Face signal would silently vanish from them. These come back flagged
+    ``signal: True`` (plus ``hf_url``) so the UI can draw a hollow dot instead of hiding it.
+    """
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)
+    rows = session.scalars(
+        select(Event)
+        .where(Event.type == "NEW_MODEL", Event.created_at >= cutoff)
+        .order_by(Event.created_at.desc())
+        .limit(200)
+    ).all()
+    flags = annotate_new_model_events(session, list(rows))
+    out: dict[str, dict[str, Any]] = {}
+    for e in rows:
+        f = flags.get(e.id) or {}
+        if f.get("in_catalog"):
+            continue
+        p = e.payload or {}
+        name = p.get("name") or p.get("model_key")
+        key = _norm_name(name)
+        if not key or key in out:
+            continue
+        org = p.get("organization") or p.get("provider") or "signal"
+        fam, color = family_of(org)
+        rank = p.get("rank_overall")
+        out[key] = {
+            "id": f"signal:{p.get('model_key') or key}", "name": name, "provider": org,
+            "family": fam, "family_color": color,
+            "context_length": p.get("context_length"),
+            "created": _iso(e.created_at), "discovered": _iso(e.created_at),
+            "announced": _iso(e.created_at),
+            "prompt": None, "completion": None, "is_free": False,
+            "is_open_weight": p.get("is_open_weight"),
+            "lb_rank": rank, "lb_index": p.get("index_general"),
+            "lb_params": p.get("params"), "lb_org": org, "lb_license": p.get("license"),
+            "importance": _importance(rank, fam, p.get("is_open_weight")),
+            "signal": True, "hf_url": f.get("hf_url"),
+        }
+    return list(out.values())[:limit]
+
+
 @app.get("/api/v1/radar")
 def radar(session: Session = Depends(get_db), limit: int = Query(400, ge=1, le=1000)) -> dict[str, Any]:
     """Compact model list for the radar/galaxy visualisations."""
@@ -374,6 +418,8 @@ def radar(session: Session = Depends(get_db), limit: int = Query(400, ge=1, le=1
         })
     providers = sorted({i["provider"] for i in items if i["provider"]})
     families = sorted({i["family"] for i in items})
+    # Signals (not in the catalogue yet) ride along as hollow dots instead of disappearing.
+    items.extend(signal_models(session))
     return {"count": len(items), "providers": providers, "families": families, "items": items}
 
 
