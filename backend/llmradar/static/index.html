@@ -85,6 +85,10 @@ canvas{width:100%;height:100%;display:block;background:#08111c}
 .nm-card .t{font-weight:700;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}
 .nm-card .s{color:var(--muted);font-size:11px;margin-top:3px}
 .nm-card .meta{color:var(--muted);font-size:10px;font-family:var(--mono);margin-top:3px}
+.nm-note{display:block;margin-top:5px;padding:3px 7px;border-radius:6px;font-size:10.5px;line-height:1.5;
+  border:1px dashed rgba(245,158,11,.5);background:rgba(245,158,11,.09);color:var(--amber)}
+.nm-note.ok{border-color:rgba(52,211,153,.45);background:rgba(52,211,153,.08);color:var(--green)}
+.nm-note a{color:inherit;text-decoration:underline}
 .feed-head{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;font-weight:700}
 .ff{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:7px;padding:3px 9px;font:12px Inter;cursor:pointer}
 .ff.on{border-color:var(--cyan);color:var(--cyan)}
@@ -494,9 +498,9 @@ function initialNotice(){
 /* ---------- normalize ---------- */
 const nm=m=>({id:m.id,name:m.name,sub:m.provider,context:m.context_length,price:m.prompt,priceOut:m.completion,
   created:m.created,released:m.created,announced:m.announced,family:m.family,color:m.family_color,open:m.is_open_weight,free:m.is_free,idx:null,
-  rank:m.lb_rank==null?null:m.lb_rank,index:m.lb_index==null?null:m.lb_index,params:m.lb_params,imp:m.importance||0,src:'OpenRouter',
+  rank:m.lb_rank==null?null:m.lb_rank,index:m.lb_index==null?null:m.lb_index,params:m.lb_params,imp:m.importance||0,src:m.signal?'signal':'OpenRouter',
   alias:m.alias_of,arch:m.arch,tokenizer:m.tokenizer,instruct:m.instruct_type,cutoff:m.knowledge_cutoff,maxOut:m.max_out,
-  hf:m.hugging_face_id,org:m.lb_org,license:m.lb_license,domains:m.lb_domains,modality:m.modality});
+  hf:m.hugging_face_id||m.hf_url,signal:!!m.signal,org:m.lb_org,license:m.lb_license,domains:m.lb_domains,modality:m.modality});
 const nl=e=>({id:null,name:e.name,sub:e.organization,context:e.context,price:e.input_price,priceOut:e.output_price,
   created:e.release_date,family:e.family,color:e.family_color,open:e.is_open_weight,free:false,idx:e.index_general,rank:e.rank_overall,
   params:e.params,imp:e.rank_overall==null?0:(e.rank_overall<=3?3:e.rank_overall<=10?2:e.rank_overall<=30?1:0),src:'llm-stats'});
@@ -504,13 +508,14 @@ function famMap(items){const m={};items.forEach(i=>{if(i.family)m[i.family]=i.fa
 function renderLegend(){
   const gal=S.view==='galaxy', tiers=S.view==='radar'&&S.radarMode==='tiers';
   let colors={},extra='';
-  if(tiers){extra=TIERS.map(T=>`<span class="chip"><i style="background:${T.color}"></i>${T.title}</span>`).join('')+'<span class="chip"><i style="background:#f59e0b"></i>halo = &lt; 24h</span>';}
+  if(tiers){extra=TIERS.map(T=>`<span class="chip"><i style="background:${T.color}"></i>${T.title}</span>`).join('')+'<span class="chip"><i style="background:#f59e0b"></i>halo = &lt; 24h</span>'+`<span class="chip"><i style="background:none;border:1.5px solid #9ca3af;width:8px;height:8px"></i>hollow = signal (not on OpenRouter)</span>`;}
   else{
     const items=(S.radarMode==='buzz'||gal)?S.lb:S.models;colors=famMap(items);
     if(gal) extra='<span class="chip"><i style="background:#34d399"></i>open-weight</span><span class="chip"><i style="background:#22d3ee"></i>proprietary</span><span class="chip"><i style="background:#f59e0b"></i>halo = released this week</span>';
     else if(S.radarMode==='fresh'||S.radarMode==='family') extra='<span class="chip"><i style="background:#f59e0b"></i>orange halo = &lt; 24h</span>';
     else if(S.radarMode==='open') extra='<span class="chip"><i style="background:none;border:1.5px solid #a855f7;width:8px;height:8px"></i>hollow = open-weight</span>';
     else if(S.radarMode==='buzz') extra='<span class="chip"><i style="background:#34d399"></i>open-weight</span><span class="chip"><i style="background:#22d3ee"></i>proprietary</span><span class="chip"><i style="background:#f5d750"></i>ring = top-10 rank</span>';
+    if(!gal) extra+=`<span class="chip"><i style="background:none;border:1.5px solid #9ca3af;width:8px;height:8px"></i>hollow = signal (not on OpenRouter)</span>`;
   }
   $('#legend').innerHTML=Object.entries(colors).map(([n,c])=>`<span class="chip"><i style="background:${c}"></i>${esc(n)}</span>`).join('')+extra;
 }
@@ -535,8 +540,11 @@ function ageHours(created,now){if(!created)return Infinity;const t=new Date(utci
 function inWindow(created,now){return S.windowHours<=0?true:ageHours(created,now)<=S.windowHours;}
 function radFor(created,now,minTs,maxTs){if(S.windowHours>0)return 0.16+0.84*Math.min(1,ageHours(created,now)/S.windowHours);
   const c=created?new Date(created).getTime():minTs;const rank=(maxTs-minTs)>0?(c-minTs)/(maxTs-minTs):1;return 0.22+0.78*(1-rank);}
-function pushBlip(x,y,item,sz){ctx.beginPath();ctx.arc(x,y,sz,0,TAU);ctx.fillStyle=item.color;
-  ctx.shadowColor=item.color;ctx.shadowBlur=8;ctx.fill();ctx.shadowBlur=0;S.blips.push({x,y,item,sz});}
+function pushBlip(x,y,item,sz){ctx.beginPath();ctx.arc(x,y,sz,0,TAU);
+  if(item.signal){ctx.fillStyle='rgba(9,13,24,.72)';ctx.fill();ctx.shadowColor=item.color;ctx.shadowBlur=8;
+    ctx.strokeStyle=item.color;ctx.lineWidth=1.5;ctx.stroke();ctx.shadowBlur=0;}
+  else{ctx.fillStyle=item.color;ctx.shadowColor=item.color;ctx.shadowBlur=8;ctx.fill();ctx.shadowBlur=0;}
+  S.blips.push({x,y,item,sz});}
 function ringLabels(cx,cy,R,win){ctx.fillStyle='rgba(107,122,147,.85)';ctx.font='10px Inter';ctx.textAlign='center';
   [0.25,0.5,0.75,1].forEach((f,i)=>ctx.fillText(win.r[i],cx,cy-R*f+11));ctx.textAlign='left';}
 function sectors(cx,cy,R,fams,sw,showLabels){ctx.strokeStyle='rgba(29,43,74,.85)';
@@ -552,7 +560,7 @@ function drawRadar(t){
   if(S.radarMode==='buzz'){drawBuzz(t,cx,cy,R,now);return;}
   const all=S.models.map(nm);
   let items=all.filter(i=>inWindow(i.created,now)&&(S.radarMode!=='open'||i.open));
-  if(S.notableOnly)items=items.filter(i=>i.imp>=1||ageHours(i.created,now)<24);
+  if(S.notableOnly)items=items.filter(i=>i.signal||i.imp>=1||ageHours(i.created,now)<24);
   const total=items.length;
   items.sort((a,b)=>(b.imp-a.imp)||(new Date(b.created||0)-new Date(a.created||0)));
   const CAP=90;items=items.slice(0,CAP);
@@ -835,6 +843,7 @@ cv.addEventListener('mousemove',e=>{S.lastMove=Date.now();const r=cv.getBounding
       <div>input: <b>${money(m.price)}</b> · output: <b>${money(m.priceOut)}</b> /1M</div>
       ${m.rank?`<div>llm-stats rank: <b style="color:#f5d750">#${m.rank}</b>${m.index!=null?` · index ${m.index}`:''}</div>`:''}
       ${m.imp>=1?`<div style="color:#f5d750">${impTxt(m.imp)}</div>`:''}
+      ${m.signal?'<div style="color:var(--amber)">signal only — not on OpenRouter</div>':''}
       ${m.open?'<span class="pill ow">open-weight</span>':''}${m.free?'<span class="pill free">free</span>':''}`;}
   else tip.classList.add('hidden');
   let overGal=false;
@@ -911,8 +920,15 @@ function renderNewModels(){const el=$('#nm-list');if(!el)return;
     const src=(e.sources&&e.sources[0])||null;
     const fallback=p.from==='llm-stats'?'llm-stats':'OpenRouter';
     const srcTxt=src&&src.url?`<a class="src" href="${esc(src.url)}" target="_blank" rel="noopener">via ${esc(SOURCE_LABEL[src.source_id]||src.source_id)} ↗</a>`:`via ${esc(p.from?SOURCE_LABEL[p.from]||p.from:fallback)}`;
+    // Under the card: only the one fact that matters for the radars.
+    let note='';
+    if(e.in_catalog===false){
+      note = e.hf_url
+        ? `<span class="nm-note ok"><a href="${esc(e.hf_url)}" target="_blank" rel="noopener">HF ↗</a> · not on OpenRouter</span>`
+        : `<span class="nm-note">no open weights, not on OpenRouter</span>`;
+    }
     return {ts:new Date(utcify(e.created_at||0)).getTime()||0,html:`<div class="nm-card ${cls}"><div class="t">${esc(nm)} ${badges.join(' ')}</div>
-      ${meta?`<div class="s">${esc(meta)}</div>`:''}
+      ${meta?`<div class="s">${esc(meta)}</div>`:''}${note}
       <div class="meta">${esc(e.type)} · ${ago(e.created_at)} · ${srcTxt}</div></div>`};});
   el.innerHTML=cards.sort((a,b)=>b.ts-a.ts).map(x=>x.html).join('');
 }

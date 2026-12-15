@@ -99,3 +99,61 @@ def test_model_detail_and_radar_enrich_alias(session):
         assert it["arch"]["tokenizer"] == "Router"
     finally:
         app.dependency_overrides.clear()
+
+
+def test_new_model_events_say_why_they_are_off_the_radar(session):
+    """A NEW_MODEL event that only exists on Hugging Face must be flagged, not silently absent."""
+    from llmradar.api.app import annotate_new_model_events
+    from llmradar.models import Event, RawItem
+
+    _seed(session)
+    session.add(Source(id="hf_trending", category="hubs", url="https://huggingface.co", method="html", trust=5))
+    session.add(RawItem(
+        source_id="hf_trending", url="https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214",
+        title="deepseek-ai/DeepSeek-V4.1-Flash-1214", summary=None, content_hash="hash-1214",
+        first_seen_at=__import__("datetime").datetime.utcnow(),
+    ))
+    hf = Event(type="NEW_MODEL", severity="MAJOR", dedup_key="test:hf-1214",
+               title="New model: DeepSeek-V4.1-Flash-1214",
+               payload={"name": "DeepSeek-V4.1-Flash-1214", "is_open_weight": True, "from": "llm-stats"})
+    cat = Event(type="NEW_MODEL", severity="MAJOR", dedup_key="test:acme-alpha-1",
+                title="New model: Acme Alpha 1",
+                payload={"name": "Acme Alpha 1", "is_open_weight": True})
+    session.add_all([hf, cat])
+    session.commit()
+
+    flags = annotate_new_model_events(session, [hf, cat])
+    assert flags[hf.id]["in_catalog"] is False
+    assert flags[hf.id]["hf_url"].endswith("deepseek-ai/DeepSeek-V4.1-Flash-1214")
+    assert flags[cat.id]["in_catalog"] is True
+
+
+def test_radar_carries_signal_only_models(session):
+    """A NEW_MODEL signal without a catalogue row still reaches /api/v1/radar — as a hollow dot."""
+    from llmradar.models import Event
+
+    _seed(session)
+    session.add_all([
+        Event(type="NEW_MODEL", severity="MAJOR", dedup_key="test:radar-hf",
+              title="New model: DeepSeek-V4.1-Flash-1214",
+              payload={"name": "DeepSeek-V4.1-Flash-1214", "is_open_weight": True,
+                       "rank_overall": 151, "index_general": 32.56, "from": "llm-stats"}),
+        Event(type="NEW_MODEL", severity="MAJOR", dedup_key="test:radar-cat",
+              title="New model: Acme Alpha 1", payload={"name": "Acme Alpha 1"}),
+    ])
+    session.commit()
+
+    def _override():
+        yield session
+
+    app.dependency_overrides[get_db] = _override
+    try:
+        items = TestClient(app).get("/api/v1/radar").json()["items"]
+        signals = [i for i in items if i.get("signal")]
+        names = {i["name"] for i in signals}
+        assert "DeepSeek-V4.1-Flash-1214" in names
+        assert "Acme Alpha 1" not in names, "a catalogued model must not be duplicated as a signal"
+        deep = next(i for i in signals if i["name"] == "DeepSeek-V4.1-Flash-1214")
+        assert deep["lb_index"] == 32.56 and deep["is_open_weight"] is True
+    finally:
+        app.dependency_overrides.pop(get_db, None)

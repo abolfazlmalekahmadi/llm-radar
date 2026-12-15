@@ -175,6 +175,57 @@ def serialize_endpoint(e: ModelEndpoint) -> dict[str, Any]:
     }
 
 
+def _norm_name(s: str | None) -> str:
+    """Lowercase letters+digits only, so 'DeepSeek-V4.1-Flash-1214' == 'deepseek v4.1 flash 1214'."""
+    return re.sub(r"[^a-z0-9]", "", (s or "").lower())
+
+
+def annotate_new_model_events(session: Session, rows: list[Event]) -> dict[int, dict[str, Any]]:
+    """Tell the UI whether a NEW_MODEL event is in our catalogue and whether its weights are out.
+
+    The radars plot catalogue rows (OpenRouter); a model that only exists as a leaderboard or
+    Hugging Face signal never appears there. These flags let the sidebar say why: "not on
+    OpenRouter yet" or "weights not released yet", instead of looking like a radar bug.
+    """
+    targets = [e for e in rows if e.type == "NEW_MODEL"]
+    if not targets:
+        return {}
+    catalog = session.execute(
+        select(Model.id, Model.canonical_name, Model.hugging_face_id).where(Model.active.is_(True))
+    ).all()
+    names = []
+    for e in targets:
+        p = e.payload or {}
+        nm = p.get("name") or p.get("model_key") or e.title
+        if nm and len(_norm_name(nm)) >= 6:
+            names.append(nm)
+    hf_urls: list[str] = []
+    if names:
+        # Exact-ish lookup: 14k HF rows exist, so never take an arbitrary slice of them.
+        pats = [RawItem.url.ilike(f"%{n}%") for n in names[:30]]
+        hf_urls = [
+            u for (u,) in session.execute(
+                select(RawItem.url).where(RawItem.url.ilike("%huggingface.co%")).where(or_(*pats))
+            ).all() if u
+        ]
+    out: dict[int, dict[str, Any]] = {}
+    for e in targets:
+        p = e.payload or {}
+        needle = _norm_name(p.get("model_key") or p.get("name") or e.title)
+        if len(needle) < 6:
+            continue
+        hit = None
+        for mid, name, hf_id in catalog:
+            hay = _norm_name(name) + "|" + _norm_name(hf_id)
+            if needle in hay or _norm_name(mid) == needle:
+                hit = mid
+                break
+        cands = [u for u in hf_urls if needle in _norm_name(u)]
+        hf_url = min(cands, key=len) if cands else None  # the base repo, not a GGUF fork
+        out[e.id] = {"in_catalog": hit is not None, "catalog_id": hit, "hf_url": hf_url}
+    return out
+
+
 def serialize_event(e: Event) -> dict[str, Any]:
     return {
         "id": e.id, "type": e.type, "severity": e.severity, "status": e.status,
@@ -274,6 +325,50 @@ def list_models(
     return {"total": total, "count": len(rows), "items": [serialize_model(m) for m in rows]}
 
 
+def signal_models(session: Session, days: int = 120, limit: int = 40) -> list[dict[str, Any]]:
+    """NEW_MODEL signals that are not in the catalogue yet, shaped like radar items.
+
+    The radars plot catalogue rows only, so a model that exists just as a leaderboard or
+    Hugging Face signal would silently vanish from them. These come back flagged
+    ``signal: True`` (plus ``hf_url``) so the UI can draw a hollow dot instead of hiding it.
+    """
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)
+    rows = session.scalars(
+        select(Event)
+        .where(Event.type == "NEW_MODEL", Event.created_at >= cutoff)
+        .order_by(Event.created_at.desc())
+        .limit(200)
+    ).all()
+    flags = annotate_new_model_events(session, list(rows))
+    out: dict[str, dict[str, Any]] = {}
+    for e in rows:
+        f = flags.get(e.id) or {}
+        if f.get("in_catalog"):
+            continue
+        p = e.payload or {}
+        name = p.get("name") or p.get("model_key")
+        key = _norm_name(name)
+        if not key or key in out:
+            continue
+        org = p.get("organization") or p.get("provider") or "signal"
+        fam, color = family_of(org)
+        rank = p.get("rank_overall")
+        out[key] = {
+            "id": f"signal:{p.get('model_key') or key}", "name": name, "provider": org,
+            "family": fam, "family_color": color,
+            "context_length": p.get("context_length"),
+            "created": _iso(e.created_at), "discovered": _iso(e.created_at),
+            "announced": _iso(e.created_at),
+            "prompt": None, "completion": None, "is_free": False,
+            "is_open_weight": p.get("is_open_weight"),
+            "lb_rank": rank, "lb_index": p.get("index_general"),
+            "lb_params": p.get("params"), "lb_org": org, "lb_license": p.get("license"),
+            "importance": _importance(rank, fam, p.get("is_open_weight")),
+            "signal": True, "hf_url": f.get("hf_url"),
+        }
+    return list(out.values())[:limit]
+
+
 @app.get("/api/v1/radar")
 def radar(session: Session = Depends(get_db), limit: int = Query(400, ge=1, le=1000)) -> dict[str, Any]:
     """Compact model list for the radar/galaxy visualisations."""
@@ -322,6 +417,8 @@ def radar(session: Session = Depends(get_db), limit: int = Query(400, ge=1, le=1
         })
     providers = sorted({i["provider"] for i in items if i["provider"]})
     families = sorted({i["family"] for i in items})
+    # Signals (not in the catalogue yet) ride along as hollow dots instead of disappearing.
+    items.extend(signal_models(session))
     return {"count": len(items), "providers": providers, "families": families, "items": items}
 
 
@@ -373,7 +470,14 @@ def list_events(
             )
         )
     rows = session.scalars(stmt.order_by(Event.created_at.desc(), Event.id.desc()).limit(limit)).all()
-    return {"count": len(rows), "items": [serialize_event(e) for e in rows]}
+    signals = annotate_new_model_events(session, list(rows))
+    items = []
+    for e in rows:
+        d = serialize_event(e)
+        if e.id in signals:
+            d.update(signals[e.id])
+        items.append(d)
+    return {"count": len(rows), "items": items}
 
 
 @app.get("/api/v1/news")
