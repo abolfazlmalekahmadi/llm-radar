@@ -99,3 +99,30 @@ def test_model_detail_and_radar_enrich_alias(session):
         assert it["arch"]["tokenizer"] == "Router"
     finally:
         app.dependency_overrides.clear()
+
+
+def test_new_model_events_say_why_they_are_off_the_radar(session):
+    """A NEW_MODEL event that only exists on Hugging Face must be flagged, not silently absent."""
+    from llmradar.api.app import annotate_new_model_events
+    from llmradar.models import Event, RawItem
+
+    _seed(session)
+    session.add(Source(id="hf_trending", category="hubs", url="https://huggingface.co", method="html", trust=5))
+    session.add(RawItem(
+        source_id="hf_trending", url="https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214",
+        title="deepseek-ai/DeepSeek-V4.1-Flash-1214", summary=None, content_hash="hash-1214",
+        first_seen_at=__import__("datetime").datetime.utcnow(),
+    ))
+    hf = Event(type="NEW_MODEL", severity="MAJOR", dedup_key="test:hf-1214",
+               title="New model: DeepSeek-V4.1-Flash-1214",
+               payload={"name": "DeepSeek-V4.1-Flash-1214", "is_open_weight": True, "from": "llm-stats"})
+    cat = Event(type="NEW_MODEL", severity="MAJOR", dedup_key="test:acme-alpha-1",
+                title="New model: Acme Alpha 1",
+                payload={"name": "Acme Alpha 1", "is_open_weight": True})
+    session.add_all([hf, cat])
+    session.commit()
+
+    flags = annotate_new_model_events(session, [hf, cat])
+    assert flags[hf.id]["in_catalog"] is False
+    assert flags[hf.id]["hf_url"].endswith("deepseek-ai/DeepSeek-V4.1-Flash-1214")
+    assert flags[cat.id]["in_catalog"] is True

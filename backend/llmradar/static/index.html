@@ -92,6 +92,10 @@ canvas{width:100%;height:100%;display:block;background:#08111c}
 .nm-card .t{font-weight:700;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}
 .nm-card .s{color:var(--muted);font-size:11px;margin-top:3px}
 .nm-card .meta{color:var(--muted);font-size:10px;font-family:var(--mono);margin-top:3px}
+.nm-note{display:block;margin-top:5px;padding:3px 7px;border-radius:6px;font-size:10.5px;line-height:1.5;
+  border:1px dashed rgba(245,158,11,.5);background:rgba(245,158,11,.09);color:var(--amber)}
+.nm-note.ok{border-color:rgba(52,211,153,.45);background:rgba(52,211,153,.08);color:var(--green)}
+.nm-note a{color:inherit;text-decoration:underline}
 .feed-head{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;font-weight:700}
 .ff{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:7px;padding:3px 9px;font:12px Vazirmatn;cursor:pointer}
 .ff.on{border-color:var(--cyan);color:var(--cyan)}
@@ -1002,8 +1006,21 @@ function renderNewModels(){const el=$('#nm-list');if(!el)return;
     const src=(e.sources&&e.sources[0])||null;
     const fallback=p.from==='llm-stats'?'llm-stats':'OpenRouter';
     const srcTxt=src&&src.url?`<a class="src" href="${esc(src.url)}" target="_blank" rel="noopener">via ${esc(SOURCE_LABEL[src.source_id]||src.source_id)} ↗</a>`:`via ${esc(p.from?SOURCE_LABEL[p.from]||p.from:fallback)}`;
+    // Why can't I see this on the radars? Say it plainly instead of leaving the gap unexplained.
+    const fa=LANG==='fa';
+    let note='';
+    if(e.in_catalog===false){
+      const hf=e.hf_url?`<a href="${esc(e.hf_url)}" target="_blank" rel="noopener">${fa?'وزن‌ها روی Hugging Face ↗':'weights on Hugging Face ↗'}</a>`:'';
+      if(hf){
+        note=`<span class="nm-note ok">${hf} — ${fa?'هنوز در OpenRouter نیست، پس روی رادارها نمی‌آید':'not on OpenRouter yet, so it stays off the radars'}</span>`;
+      }else if(p.is_open_weight){
+        note=`<span class="nm-note">${fa?'وزن‌ها هنوز منتشر نشده — و در OpenRouter هم نیست، پس روی رادارها نمی‌آید':'weights not released yet — and not on OpenRouter, so it stays off the radars'}</span>`;
+      }else{
+        note=`<span class="nm-note">${fa?'در OpenRouter نیست (هنوز فقط یک سیگنال است)':'not on OpenRouter yet (still only a signal)'}</span>`;
+      }
+    }
     return {ts:new Date(utcify(e.created_at||0)).getTime()||0,html:`<div class="nm-card ${cls}"><div class="t">${esc(nm)} ${badges.join(' ')}</div>
-      ${meta?`<div class="s">${esc(meta)}</div>`:''}
+      ${meta?`<div class="s">${esc(meta)}</div>`:''}${note}
       <div class="meta">${esc(e.type)} · ${ago(e.created_at)} · ${srcTxt}</div></div>`};});
   el.innerHTML=cards.sort((a,b)=>b.ts-a.ts).map(x=>x.html).join('');
 }
