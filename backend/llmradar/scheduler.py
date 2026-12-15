@@ -7,6 +7,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 
 from . import events as event_engine
 from . import gpu_live
+from . import translate as translate_news
 from .config import get_settings
 from .db import Base, get_sessionmaker, make_engine, make_sessionmaker, session_scope
 from .http import Fetcher
@@ -23,6 +24,7 @@ ENDPOINTS_JOB = "openrouter_endpoints"
 FEEDS_JOB = "feeds_hourly"
 LEADERBOARD_JOB = "llm_stats_leaderboard"
 GPU_JOB = "gpu_prices"
+TRANSLATE_JOB = "translate_news"
 
 # Only one ingest writer at a time — SQLite (local dev) locks on concurrent writes.
 _LOCK = asyncio.Lock()
@@ -83,6 +85,20 @@ async def job_gpu_prices() -> None:
             log.warning("gpu price refresh failed: %s", exc)
 
 
+async def job_translate_news() -> None:
+    """Translate the newest news into Persian (cached) for the Metis Radar UI."""
+    if not get_settings().translate_enabled:
+        return
+    async with _LOCK:
+        try:
+            sessionmaker = get_sessionmaker()
+            with sessionmaker() as session:
+                rep = await translate_news.translate_recent_news(session)
+            log.info("translate news: %s", rep)
+        except Exception as exc:  # translation is best-effort
+            log.warning("translate news failed: %s", exc)
+
+
 class Runner:
     def __init__(self) -> None:
         engine = make_engine()
@@ -109,12 +125,17 @@ class Runner:
         gpu_iv = get_settings().gpu_refresh_interval
         self.scheduler.add_job(job_gpu_prices, IntervalTrigger(seconds=gpu_iv),
                                id=GPU_JOB, max_instances=1, coalesce=True)
+        cfg = get_settings()
+        if cfg.translate_enabled:
+            self.scheduler.add_job(job_translate_news, IntervalTrigger(seconds=cfg.translate_interval),
+                                   id=TRANSLATE_JOB, max_instances=1, coalesce=True)
 
     async def serve(self) -> None:
         self.register()
         # first pass shortly after boot so the dashboard has news + live GPU prices
         self.scheduler.add_job(job_feeds, id="feeds_boot", misfire_grace_time=None)
         self.scheduler.add_job(job_gpu_prices, id="gpu_boot", misfire_grace_time=None)
+        self.scheduler.add_job(job_translate_news, id="translate_boot", misfire_grace_time=None)
         self.scheduler.start()
         log.info("scheduler started with %d jobs", len(self.scheduler.get_jobs()))
         try:

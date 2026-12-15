@@ -34,6 +34,13 @@ class Settings(BaseSettings):
     gpu_refresh_interval: int = 1800  # seconds between live GPU price refreshes
     runpod_api_key: str | None = None
 
+    # News translation (EN -> FA) for the Persian-first Metis Radar UI.
+    # Uses the chat endpoint above; cached in a gitignored JSON file.
+    translate_cache_file: Path = REPO_ROOT / "news_i18n.json"
+    translate_enabled: bool = True
+    translate_interval: int = 900  # seconds between translation passes
+    translate_batch: int = 40      # newest news items translated per pass
+
     # Crawling
     user_agent: str = "LLMRadar/0.1 (+https://example.com/llm-radar; contact: ops@example.com)"
     http_timeout: float = 30.0

@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from .. import chat as advisor
 from .. import gpu as gpu_catalog
 from .. import gpu_live
+from .. import translate as translator
 from ..config import get_settings
 from ..db import get_db, get_sessionmaker
 from ..families import family_of
@@ -390,11 +391,15 @@ def list_news(
     if category:
         stmt = stmt.where(Source.category == category)
     stmt = stmt.order_by(func.coalesce(RawItem.published_at, RawItem.first_seen_at).desc()).limit(limit)
+    tc = translator.load_cache()
     items = []
     for ri, src in session.execute(stmt).all():
         items.append({
             "source_id": ri.source_id, "category": src.category, "title": ri.title,
-            "url": ri.url, "summary": ri.summary, "published_at": _iso(ri.published_at),
+            "title_fa": translator.fa(ri.title, tc),
+            "url": ri.url, "summary": ri.summary,
+            "summary_fa": translator.fa(ri.summary, tc),
+            "published_at": _iso(ri.published_at),
             "first_seen_at": _iso(ri.first_seen_at),
         })
     return {"count": len(items), "items": items}

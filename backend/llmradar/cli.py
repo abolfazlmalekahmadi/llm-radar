@@ -138,6 +138,24 @@ def cmd_refresh_gpu(_args: argparse.Namespace) -> int:
     return asyncio.run(_run())
 
 
+def cmd_translate_news(_args: argparse.Namespace) -> int:
+    """Translate the newest news into Persian (cached in news_i18n.json)."""
+    import json
+
+    from . import translate as T
+
+    async def _run() -> int:
+        engine = make_engine()
+        Base.metadata.create_all(engine)
+        sm = make_sessionmaker(engine)
+        with sm() as session:
+            rep = await T.translate_recent_news(session)
+        print(json.dumps(rep, indent=2, ensure_ascii=False))
+        return 0
+
+    return asyncio.run(_run())
+
+
 def cmd_sources_list(args: argparse.Namespace) -> int:
     specs = load_sources()
     if args.category:
@@ -259,6 +277,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("refresh-gpu", help="refresh live GPU rental prices into the cache").set_defaults(
         func=cmd_refresh_gpu
+    )
+
+    sub.add_parser("translate-news", help="translate the latest news into Persian").set_defaults(
+        func=cmd_translate_news
     )
 
     ing = sub.add_parser("ingest", help="run ingesters")
